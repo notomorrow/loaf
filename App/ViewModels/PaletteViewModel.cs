@@ -58,6 +58,7 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 			Command("Refresh", "Read status again", "\uE72C", () => _ = workspace.RefreshAllAsync(), "F5");
 			Command("Reconcile", "Open files changed outside Crumb", "\uE762", () => workspace.ReconcileCommand.Execute(null));
 			Command("Submit", "Submit the selected pending change", "\uE898", () => workspace.Changes.SubmitCommand.Execute(null), "Ctrl Enter");
+			Command("Generate description", "Write a changelist description from its diffs", "\uE945", () => workspace.Changes.GenerateDescriptionCommand.Execute(null));
 			Command("New pending change", "Make a numbered change to group work", "\uE710", () => workspace.Changes.NewChangeCommand.Execute(null));
 			Command("Revert unchanged files", "Close opened files equal to their base", "\uE7A7", () => workspace.Changes.RevertUnchangedCommand.Execute(null));
 			Command("Show changes", "", "\uE8F1", () => workspace.Tab = "changes", "Ctrl 1");
@@ -70,6 +71,7 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 		}
 
 		Command("Connect to a server", "Log in with a token", "\uE968", () => Main.ConnectCommand.Execute(null));
+		Command("CL description generator settings…", "Google AI API key, model, or agy CLI", "\uE713", () => Main.OpenAiSettings());
 		Command("Open a workspace", "Add a workspace folder from this machine", "\uE8B7", () => Main.OpenWorkspaceCommand.Execute(null));
 		Command(Main.IsDark ? "Switch to the light theme" : "Switch to the dark theme", "Brioche or Sourdough", Main.IsDark ? "\uE706" : "\uE708", () => Main.ToggleThemeCommand.Execute(null), "Ctrl Shift L");
 		Command("Toggle the activity log", "What each operation printed", "\uE81C", () => Main.ToggleLogCommand.Execute(null), "Ctrl `");

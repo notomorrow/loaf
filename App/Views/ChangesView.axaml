@@ -137,9 +137,24 @@
       <!-- Submit -->
       <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="14,12,14,14">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
             <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SubmitTarget}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Classes="subtle" Height="32" Padding="10,0"
+                    Command="{Binding GenerateDescriptionCommand}" IsEnabled="{Binding CanGenerate}"
+                    ToolTip.Tip="{Binding GenerateTooltip}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Classes="icon k-accent" Text="&#xE945;" FontSize="12" IsVisible="{Binding !IsGenerating}" />
+                <TextBlock Classes="icon" Text="&#xE711;" FontSize="10" IsVisible="{Binding IsGenerating}" />
+                <TextBlock Text="Generate" IsVisible="{Binding !IsGenerating}" />
+                <TextBlock Text="Cancel" IsVisible="{Binding IsGenerating}" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="ghost icon" Width="32" Height="32"
+                    Command="{Binding OpenAiSettingsCommand}" ToolTip.Tip="CL description generator settings">
+              <TextBlock Classes="icon" Text="&#xE713;" FontSize="13" />
+            </Button>
           </Grid>
+          <ProgressBar IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsGenerating}" />
           <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="84"
                    Watermark="Describe the change. The first line is its summary.">
             <TextBox.KeyBindings>

@@ -579,6 +579,8 @@ public sealed partial class MainViewModel : ViewModelBase
 	[RelayCommand]
 	private void Connect() => ShowDialog(new ConnectDialogViewModel(this));
 
+	public void OpenAiSettings(Action? afterSave = null) => ShowDialog(new AiSettingsDialogViewModel(this, afterSave));
+
 	[RelayCommand]
 	private async Task OpenWorkspace()
 	{

@@ -168,8 +168,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
 	partial void OnIsFilePaneOpenChanged(bool value) => _ = LoadFileTabAsync(force: false);
 
-	public Task<T> Call<T>(string op, object? args = null, Action<JsonElement>? progress = null) =>
-		Main.Core.Call<T>(Session, op, args, progress);
+	public Task<T> Call<T>(string op, object? args = null, Action<JsonElement>? progress = null, CancellationToken cancel = default) =>
+		Main.Core.Call<T>(Session, op, args, progress, cancel);
 
 	public override async Task OnShownAsync(bool from_focus)
 	{

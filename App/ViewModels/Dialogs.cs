@@ -329,3 +329,115 @@ public sealed partial class PromptDialogViewModel(MainViewModel main, string tit
 		return true;
 	}
 }
+
+public sealed record AiProviderChoice(string Id, string Label)
+{
+	public override string ToString() => Label;
+}
+
+public sealed partial class AiSettingsDialogViewModel : DialogViewModel
+{
+	private readonly Action? mAfterSave;
+
+	public AiSettingsDialogViewModel(MainViewModel main, Action? afterSave = null) : base(main)
+	{
+		mAfterSave = afterSave;
+		var settings = main.Settings.Current;
+		SelectedProvider = Providers.FirstOrDefault(choice => choice.Id == settings.AiProvider) ?? Providers[0];
+		Model = string.IsNullOrWhiteSpace(settings.GeminiModel) ? DescriptionGenerator.DefaultModel : settings.GeminiModel;
+		AgyPath = settings.AgyPath;
+		RefreshStatus();
+	}
+
+	public override string Title => "CL description generator";
+	public override string Subtitle => "Uses the Google AI API (fast, no extra install) or the Antigravity CLI (agy). The API key is encrypted beside Loaf.json, never inside it.";
+	public override string PrimaryText => "Save";
+	public override double Width => 500;
+
+	public AiProviderChoice[] Providers { get; } =
+	[
+		new("auto", "Auto (API key, then agy CLI)"),
+		new("gemini", "Google AI API (Gemini)"),
+		new("agy", "Antigravity CLI (agy)"),
+	];
+
+	[ObservableProperty]
+	public partial AiProviderChoice SelectedProvider { get; set; }
+
+	[ObservableProperty]
+	public partial string ApiKeyInput { get; set; } = "";
+
+	[ObservableProperty]
+	public partial string Model { get; set; } = DescriptionGenerator.DefaultModel;
+
+	[ObservableProperty]
+	public partial string AgyPath { get; set; } = "";
+
+	[ObservableProperty]
+	public partial string ApiKeyStatus { get; set; } = "";
+
+	[ObservableProperty]
+	public partial bool HasSavedApiKey { get; set; }
+
+	[ObservableProperty]
+	public partial string AgyStatus { get; set; } = "";
+
+	partial void OnAgyPathChanged(string value) => UpdateAgyStatus(value);
+
+	private void RefreshStatus()
+	{
+		HasSavedApiKey = Main.Settings.HasSavedApiKey;
+		_ = Main.Settings.GetEffectiveApiKey(out var source);
+		ApiKeyStatus = source switch
+		{
+			"saved" => "Key saved encrypted on this machine. Leave blank to keep it.",
+			"GEMINI_API_KEY" => "Using GEMINI_API_KEY from the environment.",
+			"GOOGLE_API_KEY" => "Using GOOGLE_API_KEY from the environment.",
+			_ => "Not set. Paste a key from Google AI Studio or set GEMINI_API_KEY.",
+		};
+		UpdateAgyStatus(AgyPath);
+	}
+
+	private void UpdateAgyStatus(string customPath)
+	{
+		var found = DescriptionGenerator.FindAgy(customPath);
+		AgyStatus = found is not null
+			? $"Found: {found}"
+			: string.IsNullOrWhiteSpace(customPath)
+				? "Not found on PATH."
+				: "No file found at that path.";
+	}
+
+	[RelayCommand]
+	private void ClearApiKey()
+	{
+		Main.Settings.SaveApiKey(null);
+		ApiKeyInput = "";
+		RefreshStatus();
+	}
+
+	protected override Task<bool> RunAsync()
+	{
+		var settings = Main.Settings.Current;
+		settings.AiProvider = SelectedProvider.Id;
+		settings.GeminiModel = string.IsNullOrWhiteSpace(Model) ? DescriptionGenerator.DefaultModel : Model.Trim();
+		settings.AgyPath = AgyPath.Trim();
+
+		try
+		{
+			if (!string.IsNullOrWhiteSpace(ApiKeyInput))
+			{
+				Main.Settings.SaveApiKey(ApiKeyInput);
+			}
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+		{
+			Error = $"Couldn't save the API key: {exception.Message}";
+			return Task.FromResult(false);
+		}
+
+		Main.Settings.Save();
+		mAfterSave?.Invoke();
+		return Task.FromResult(true);
+	}
+}

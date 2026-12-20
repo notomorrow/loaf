@@ -119,6 +119,33 @@
                  MinHeight="{Binding IsMultiline, Converter={x:Static v:Converters.MultilineHeight}}" />
       </StackPanel>
     </DataTemplate>
+
+    <DataTemplate DataType="vm:AiSettingsDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="5">
+          <TextBlock Classes="caption muted" Text="Provider" />
+          <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="caption muted" Text="Google AI API key" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="tool" Padding="6,1" Content="Clear saved key"
+                    Command="{Binding ClearApiKeyCommand}" IsVisible="{Binding HasSavedApiKey}" />
+          </Grid>
+          <TextBox Text="{Binding ApiKeyInput}" PasswordChar="•" RevealPassword="False" Watermark="Paste a Gemini API key" />
+          <TextBlock Classes="caption faint" Text="{Binding ApiKeyStatus}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Classes="caption muted" Text="Gemini model" />
+          <TextBox Text="{Binding Model}" Watermark="gemini-flash-latest" />
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Classes="caption muted" Text="Antigravity CLI (agy) path (optional)" />
+          <TextBox Text="{Binding AgyPath}" Watermark="Leave blank to search PATH" />
+          <TextBlock Classes="caption faint" Text="{Binding AgyStatus}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AgyStatus}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
   </Window.DataTemplates>
 
   <Panel>

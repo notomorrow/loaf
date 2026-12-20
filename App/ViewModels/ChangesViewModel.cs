@@ -98,6 +98,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	private readonly HashSet<string> mCollapsed = [];
 	private readonly Dictionary<string, string> mDraftDescriptions = [];
 	private List<PendingChangeDto> mPending = [];
+	private CancellationTokenSource? mGenerateCts;
 
 	public ChangesViewModel(WorkspaceViewModel workspace)
 	{
@@ -124,8 +125,12 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	public partial string Description { get; set; } = "";
 
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(CanSubmit))]
+	[NotifyPropertyChangedFor(nameof(CanSubmit), nameof(CanGenerate))]
 	public partial bool IsSubmitting { get; set; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(CanSubmit), nameof(CanGenerate), nameof(GenerateTooltip))]
+	public partial bool IsGenerating { get; set; }
 
 	[ObservableProperty]
 	public partial double SubmitProgress { get; set; }
@@ -134,7 +139,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	public partial string SubmitStage { get; set; } = "";
 
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(CanSubmit), nameof(SubmitText))]
+	[NotifyPropertyChangedFor(nameof(CanSubmit), nameof(CanGenerate), nameof(SubmitText))]
 	public partial int SubmitCount { get; set; }
 
 	[ObservableProperty]
@@ -156,7 +161,9 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	[ObservableProperty]
 	public partial bool HasResolveSelection { get; set; }
 
-	public bool CanSubmit => !IsSubmitting && SubmitCount > 0 && Description.Trim().Length > 0;
+	public bool CanSubmit => !IsSubmitting && !IsGenerating && SubmitCount > 0 && Description.Trim().Length > 0;
+	public bool CanGenerate => !IsSubmitting && SubmitCount > 0;
+	public string GenerateTooltip => IsGenerating ? "Cancel generating description" : "Generate a description from this change's diffs";
 	public string SubmitText => SubmitCount == 1 ? "Submit 1 file" : $"Submit {SubmitCount} files";
 
 	private IEnumerable<FileRow> SelectedFiles()
@@ -211,6 +218,11 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		if (newValue is not null)
 		{
 			Description = mDraftDescriptions.TryGetValue(newValue.Change, out var draft) ? draft : newValue.Description;
+		}
+
+		if (IsGenerating && oldValue?.Change != newValue?.Change)
+		{
+			mGenerateCts?.Cancel();
 		}
 
 		UpdateSubmitCount();
@@ -471,6 +483,124 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		await Workspace.Main.RunAsync("Deleting change", () => Workspace.Call<JsonElement>("ws.change.delete", new { change }));
 		await Workspace.RefreshStatusAsync();
 	}
+
+	[RelayCommand]
+	private async Task GenerateDescription()
+	{
+		if (IsGenerating)
+		{
+			mGenerateCts?.Cancel();
+			return;
+		}
+
+		if (IsSubmitting)
+		{
+			return;
+		}
+
+		var change = SubmitTarget?.Change ?? "default";
+		var files = mFiles
+			.Where(file => file.Opened?.Change == change)
+			.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+			.ToList();
+
+		if (files.Count == 0)
+		{
+			Workspace.Main.Toast("info", "Nothing to describe", "Open or add files in this change first.");
+			return;
+		}
+
+		var apiKey = Workspace.Main.Settings.GetEffectiveApiKey(out _);
+
+		if (DescriptionGenerator.ResolveBackend(Workspace.Main.Settings.Current, apiKey, out _) is null)
+		{
+			PromptForAiSetup();
+			return;
+		}
+
+		using var cts = new CancellationTokenSource();
+		mGenerateCts = cts;
+		IsGenerating = true;
+		var previousActivity = Workspace.Main.Activity;
+		Workspace.Main.Activity = "Generating description…";
+
+		try
+		{
+			var recent = Workspace.History.Changes.Select(item => item.Summary).Where(summary => summary.Length > 0).Take(5).ToList();
+			var context = await DescriptionGenerator.BuildContextAsync(
+				Workspace.Root,
+				Workspace.Stream,
+				files,
+				recent,
+				async (path, cancel) =>
+				{
+					try
+					{
+						return await Workspace.Call<DiffDto>("ws.diff", new { path, change = 0, context = 3 }, cancel: cancel);
+					}
+					catch (CoreException)
+					{
+						return null;
+					}
+				},
+				cts.Token);
+
+			var generated = await DescriptionGenerator.GenerateAsync(Workspace.Main.Settings, context, cts.Token);
+
+			if (!cts.IsCancellationRequested && (SubmitTarget?.Change ?? "default") == change)
+			{
+				Description = generated.Text;
+				mDraftDescriptions[change] = generated.Text;
+				Workspace.Main.Toast("success", "Generated description", $"with {generated.Backend}");
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			// User canceled or switched target; leave Description untouched.
+		}
+		catch (DescriptionGenerationException exception)
+		{
+			if (exception.NeedsSetup)
+			{
+				PromptForAiSetup();
+			}
+			else
+			{
+				Workspace.Main.Toast("error", "Couldn't generate description", exception.Message);
+			}
+		}
+		catch (Exception exception)
+		{
+			Workspace.Main.Toast("error", "Couldn't generate description", exception.Message);
+		}
+		finally
+		{
+			if (ReferenceEquals(mGenerateCts, cts))
+			{
+				mGenerateCts = null;
+			}
+
+			IsGenerating = false;
+
+			if (Workspace.Main.BusyCount == 0 && Workspace.Main.Activity == "Generating description…")
+			{
+				Workspace.Main.Activity = previousActivity == "Generating description…" ? "Ready" : previousActivity;
+			}
+		}
+	}
+
+	private void PromptForAiSetup() => Workspace.Main.OpenAiSettings(() =>
+	{
+		var key = Workspace.Main.Settings.GetEffectiveApiKey(out _);
+
+		if (DescriptionGenerator.ResolveBackend(Workspace.Main.Settings.Current, key, out _) is not null)
+		{
+			_ = GenerateDescription();
+		}
+	});
+
+	[RelayCommand]
+	private void OpenAiSettings() => Workspace.Main.OpenAiSettings();
 
 	[RelayCommand]
 	private async Task Submit()

@@ -123,7 +123,8 @@ public sealed record SyncDto(
 	List<SyncFileDto>? Files = null,
 	DownloadDto? Download = null,
 	List<string>? Scheduled = null,
-	string ScheduleError = "");
+	string ScheduleError = "",
+	ulong Had = 0);
 
 public sealed record SubmittedFileDto(string Path = "", string Action = "", FileTypeDto? Type = null, ulong Size = 0);
 
@@ -184,4 +185,4 @@ public sealed record CreatedDepotDto(bool Created = false, string MainStream = "
 /// <summary>A file of the stream at head, and the change this workspace has it at, 0 for none.</summary>
 public sealed record DepotFileDto(string Path = "", ulong Change = 0, string Action = "", FileTypeDto? Type = null, ulong Size = 0, ulong Have = 0);
 
-public sealed record DepotListingDto(ulong Change = 0, string Stream = "", List<DepotFileDto>? Files = null);
+public sealed record DepotListingDto(ulong Change = 0, string Stream = "", List<DepotFileDto>? Files = null, ulong Had = 0);

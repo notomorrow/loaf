@@ -567,6 +567,15 @@ public sealed partial class MainViewModel : ViewModelBase
 		Dialog = null;
 	}
 
+	/// <summary>Closes a dialog if it's still the one shown, so a dialog whose work opened another doesn't close that.</summary>
+	public void CloseDialog(DialogViewModel dialog)
+	{
+		if (ReferenceEquals(Dialog, dialog))
+		{
+			Dialog = null;
+		}
+	}
+
 	[RelayCommand]
 	private void Connect() => ShowDialog(new ConnectDialogViewModel(this));
 

@@ -227,7 +227,7 @@ JSONValue WorkspaceRecordToJson(const WorkspaceRecord& record)
 	return JSONValue(std::move(object));
 }
 
-JSONValue SyncResultToJson(const SyncFilesResult& result)
+JSONValue SyncResultToJson(const SyncFilesResult& result, uint64 had)
 {
 	JSONArray files;
 	files.Reserve(result.Files.Size());
@@ -255,6 +255,7 @@ JSONValue SyncResultToJson(const SyncFilesResult& result)
 	object.Set("target", JSONValue(ToNumber(result.Target)));
 	object.Set("preview", JSONValue(result.bPreview));
 	object.Set("movedBase", JSONValue(result.bMovedBaseChange));
+	object.Set("had", JSONValue(had));
 	object.Set("files", JSONValue(std::move(files)));
 	object.Set("download", JSONValue(std::move(download)));
 	object.Set("scheduled", StringsToJson(Span<const String>(result.Scheduled.Data(), result.Scheduled.Size())));

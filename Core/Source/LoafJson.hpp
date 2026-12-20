@@ -36,7 +36,8 @@ JSONValue ChangeRecordToJson(const ChangeRecord& record);
 JSONValue FileRecordToJson(const FileRecord& record);
 JSONValue PendingChangeToJson(const PendingChangeRecord& record);
 JSONValue WorkspaceRecordToJson(const WorkspaceRecord& record);
-JSONValue SyncResultToJson(const SyncFilesResult& result);
+/// A sync's result; had is how many files the workspace had before it, so a caller can see what share it deletes.
+JSONValue SyncResultToJson(const SyncFilesResult& result, uint64 had);
 JSONValue SubmitResultToJson(const SubmitChangeResult& result);
 JSONValue ReconcileResultToJson(const ReconcileResult& result);
 JSONValue ResolveResultToJson(const ResolveFilesResult& result);

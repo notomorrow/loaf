@@ -56,6 +56,10 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 	[ObservableProperty]
 	public partial string Summary { get; set; } = "";
 
+	/// <summary>The server listed no files at all while the workspace has some: almost always a permission it took away.</summary>
+	[ObservableProperty]
+	public partial bool IsHiddenByServer { get; set; }
+
 	public bool IsStale { get; set; }
 
 	/// <summary>True while the tree changes its own selection, on a refresh or a reveal, which isn't someone picking a
@@ -82,6 +86,7 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 				var missing = files.Count(file => file.IsMissing);
 				Summary = $"{files.Count:N0} files at @{listing.Result.Change}" +
 					(behind > 0 ? $" · {behind:N0} behind" : "") + (missing > 0 ? $" · {missing:N0} not here" : "");
+				IsHiddenByServer = files.Count == 0 && listing.Result.Had > 0;
 				IsLoaded = true;
 				Rebuild();
 

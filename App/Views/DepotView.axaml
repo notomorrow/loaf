@@ -88,6 +88,15 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
+    <StackPanel Grid.Row="3" Margin="18,24" Spacing="10" VerticalAlignment="Top" IsVisible="{Binding IsHiddenByServer}">
+      <TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="20" />
+      <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="The server lists no files to you" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" LineHeight="19"
+                 Text="Your workspace has files, but the server shows you none in this stream. That usually means it doesn't give you read permission here: ask its admin." />
+      <TextBlock Classes="caption k-warning" TextWrapping="Wrap" LineHeight="18"
+                 Text="Until then, don't sync: a sync would delete the files you have. Loaf asks before it does." />
+    </StackPanel>
+
     <TextBlock Grid.Row="4" Classes="caption faint" Text="{Binding Summary}" Margin="12,6,12,8" TextTrimming="CharacterEllipsis" />
   </Grid>
 </UserControl>

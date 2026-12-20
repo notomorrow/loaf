@@ -396,7 +396,9 @@ ClientResult<JSONValue> SyncWorkspace(OperationContext& context)
 	options.Paths = AsSpan(paths);
 	options.bForce = context.Arg("force").ToBool(false);
 	options.bPreview = context.Arg("preview").ToBool(false);
+	options.bAllowMassDelete = context.Arg("allowMassDelete").ToBool(false);
 	options.Transfer = MakeTransfer(context);
+	CR_TRY_ASSIGN(const uint64 had, workspace.GetHaveList().Count());
 
 	if (change > 0)
 	{
@@ -432,7 +434,7 @@ ClientResult<JSONValue> SyncWorkspace(OperationContext& context)
 		}));
 	context.AddLines(Cli::DescribeSyncResult(result));
 
-	return SyncResultToJson(result);
+	return SyncResultToJson(result, had);
 }
 
 StringView GetStageWord(ESubmitStage stage)
@@ -806,6 +808,7 @@ ClientResult<JSONValue> ListDepotFiles(OperationContext& context)
 	data.Set("change", JSONValue(static_cast<uint64>(listing.Change)));
 	data.Set("stream", JSONValue(workspace.GetConfig().Stream.View()));
 	data.Set("files", JSONValue(std::move(files)));
+	data.Set("had", JSONValue(static_cast<uint64>(have.Size())));
 
 	return JSONValue(std::move(data));
 }

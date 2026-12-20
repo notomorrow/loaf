@@ -25,7 +25,7 @@ made outside it the moment they land, so a person or an agent running `crumb` in
 
 Needs Visual Studio 2026 with the C++ workload, CMake 3.30+, `VCPKG_ROOT` set, the .NET 10 SDK, and a Crumb checkout
 beside this folder (`../crumb`, or set `LOAF_CRUMB_ROOT`) whose Crumb.Client has `ListStreamFiles`, which the Depot
-tree is built on.
+tree is built on, and `SyncOptions::bAllowMassDelete`, which a sync the person confirmed passes.
 
 ```powershell
 ./build.ps1 -Run

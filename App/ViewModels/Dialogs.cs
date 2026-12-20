@@ -40,7 +40,7 @@ public abstract partial class DialogViewModel(MainViewModel main) : ViewModelBas
 		{
 			if (await RunAsync())
 			{
-				Main.CloseDialog();
+				Main.CloseDialog(this);
 			}
 		}
 		catch (CoreException exception)
@@ -54,7 +54,7 @@ public abstract partial class DialogViewModel(MainViewModel main) : ViewModelBas
 	}
 
 	[RelayCommand]
-	private void Cancel() => Main.CloseDialog();
+	private void Cancel() => Main.CloseDialog(this);
 
 	/// <summary>Does the dialog's work. Returns false to keep it open.</summary>
 	protected abstract Task<bool> RunAsync();

@@ -481,8 +481,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
 	public void ShowSyncDialog() => Main.ShowDialog(new SyncDialogViewModel(Main, this));
 
-	public Task<SyncDto> SyncAsync(ulong? change, bool force, bool preview, IEnumerable<string>? paths = null) =>
-		Call<SyncDto>("ws.sync", new { change = change ?? 0, force, preview, paths = paths?.ToArray() ?? [] }, OnSyncProgress);
+	/// <summary>Syncs, or with preview says what a sync would do. Crumb stops a sync that deletes a quarter or more of the
+	/// workspace unless allowMassDelete says the person agreed to it.</summary>
+	public Task<SyncDto> SyncAsync(ulong? change, bool force, bool preview, IEnumerable<string>? paths = null, bool allowMassDelete = false) =>
+		Call<SyncDto>("ws.sync", new { change = change ?? 0, force, preview, allowMassDelete, paths = paths?.ToArray() ?? [] }, OnSyncProgress);
 
 	private void OnSyncProgress(JsonElement progress)
 	{
@@ -497,18 +499,40 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		});
 	}
 
-	/// <summary>Syncs with the progress strip showing, then says what it did.</summary>
-	public async Task RunSyncAsync(ulong? change, bool force, IEnumerable<string>? paths = null)
+	/// <summary>A sync that would delete at least this many files, and at least a quarter of the workspace, asks first.</summary>
+	private const int kAskBeforeDeleting = 20;
+
+	/// <summary>
+	/// Syncs with the progress strip showing, then says what it did. Unless confirmed, it previews the sync first and,
+	/// when that would delete a large share of the workspace, asks before going on: a server that stops listing files to
+	/// you, as it does when it takes away your read permission, would otherwise have the sync empty the workspace.
+	/// </summary>
+	public async Task RunSyncAsync(ulong? change, bool force, IEnumerable<string>? paths = null, bool confirmed = false)
 	{
+		var scope = paths?.ToArray();
 		IsSyncing = true;
 		SyncProgress = 0;
+		SyncText = "Checking what the sync would do…";
+
+		if (!confirmed && await CheckDeletesAsync(change, force, scope) is { } warning)
+		{
+			IsSyncing = false;
+			SyncText = "";
+			Main.ShowDialog(new ConfirmDialogViewModel(Main, warning.Title, warning.Message, "Sync anyway", danger: true, () =>
+			{
+				_ = RunSyncAsync(change, force, scope, confirmed: true);
+				return Task.CompletedTask;
+			}));
+			return;
+		}
+
 		SyncText = "Asking the server what changed…";
 
 		try
 		{
 			await Main.RunAsync("Syncing", async () =>
 			{
-				var result = await SyncAsync(change, force, preview: false, paths);
+				var result = await SyncAsync(change, force, preview: false, scope, allowMassDelete: confirmed);
 				var files = result.Files ?? [];
 				var blocked = files.Count(file => file.Action == "blocked");
 				var fetched = files.Count(file => file.Action is "added" or "updated");
@@ -546,6 +570,43 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		{
 			await History.LoadAsync();
 		}
+	}
+
+	/// <summary>Previews a sync and returns a warning when it would delete a large share of the workspace, or null. A
+	/// preview that fails says nothing: the sync itself then reports the problem.</summary>
+	private async Task<(string Title, string Message)?> CheckDeletesAsync(ulong? change, bool force, string[]? paths)
+	{
+		SyncDto plan;
+
+		try
+		{
+			plan = await SyncAsync(change, force, preview: true, paths);
+		}
+		catch (CoreException)
+		{
+			return null;
+		}
+
+		var deletes = (ulong)(plan.Files ?? []).Count(file => file.Action == "deleted");
+
+		if (deletes < kAskBeforeDeleting || deletes * 4 < plan.Had)
+		{
+			return null;
+		}
+
+		var target = change is { } number ? $"#{number}" : "the newest change";
+
+		if (deletes * 10 >= plan.Had * 9)
+		{
+			return ("This sync would empty the workspace",
+				$"It would delete {deletes:N0} of the {plan.Had:N0} files you have from disk, because the server no longer lists them to you. " +
+				$"Either they were deleted from {Stream}, or, more often, the server has taken away your read permission there. " +
+				"If you didn't expect this, ask its admin before you sync. Files you've opened or edited are kept either way.");
+		}
+
+		return ($"This sync deletes {deletes:N0} files",
+			$"Syncing to {target} would delete {deletes:N0} of the {plan.Had:N0} files you have ({100.0 * deletes / plan.Had:0}%) from disk, " +
+			"because they're no longer in the stream there. Files you've opened or edited are kept.");
 	}
 
 	[RelayCommand]

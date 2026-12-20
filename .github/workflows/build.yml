@@ -16,7 +16,7 @@ concurrency:
 env:
   # The Crumb commit loafcore builds against. Move it forward when Loaf needs a newer Crumb.Client.
   CRUMB_REPOSITORY: notomorrow/crumb
-  CRUMB_REF: 8bede02188b9e1cd4fffd4d99657ca6595547b34
+  CRUMB_REF: f81d6084638373650ef1338e733025140bb118e8
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 

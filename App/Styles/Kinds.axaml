@@ -1,0 +1,126 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Loaf.Views">
+  <!-- Colours by kind. Ui.Kind puts k-<kind> on a control; these give it the theme's state colour, so a theme switch recolours it. -->
+  <Style Selector="TextBlock.k-edit"><Setter Property="Foreground" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="Border.k-edit"><Setter Property="Background" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="v|StatePill.k-edit"><Setter Property="Foreground" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="TextBlock.k-add"><Setter Property="Foreground" Value="{DynamicResource StateAdd}" /></Style>
+  <Style Selector="Border.k-add"><Setter Property="Background" Value="{DynamicResource StateAdd}" /></Style>
+  <Style Selector="v|StatePill.k-add"><Setter Property="Foreground" Value="{DynamicResource StateAdd}" /></Style>
+  <Style Selector="TextBlock.k-delete"><Setter Property="Foreground" Value="{DynamicResource StateDelete}" /></Style>
+  <Style Selector="Border.k-delete"><Setter Property="Background" Value="{DynamicResource StateDelete}" /></Style>
+  <Style Selector="v|StatePill.k-delete"><Setter Property="Foreground" Value="{DynamicResource StateDelete}" /></Style>
+  <Style Selector="TextBlock.k-move"><Setter Property="Foreground" Value="{DynamicResource StateMove}" /></Style>
+  <Style Selector="Border.k-move"><Setter Property="Background" Value="{DynamicResource StateMove}" /></Style>
+  <Style Selector="v|StatePill.k-move"><Setter Property="Foreground" Value="{DynamicResource StateMove}" /></Style>
+  <Style Selector="TextBlock.k-hijacked"><Setter Property="Foreground" Value="{DynamicResource StateHijacked}" /></Style>
+  <Style Selector="Border.k-hijacked"><Setter Property="Background" Value="{DynamicResource StateHijacked}" /></Style>
+  <Style Selector="v|StatePill.k-hijacked"><Setter Property="Foreground" Value="{DynamicResource StateHijacked}" /></Style>
+  <Style Selector="TextBlock.k-missing"><Setter Property="Foreground" Value="{DynamicResource StateMissing}" /></Style>
+  <Style Selector="Border.k-missing"><Setter Property="Background" Value="{DynamicResource StateMissing}" /></Style>
+  <Style Selector="v|StatePill.k-missing"><Setter Property="Foreground" Value="{DynamicResource StateMissing}" /></Style>
+  <Style Selector="TextBlock.k-untracked"><Setter Property="Foreground" Value="{DynamicResource StateUntracked}" /></Style>
+  <Style Selector="Border.k-untracked"><Setter Property="Background" Value="{DynamicResource StateUntracked}" /></Style>
+  <Style Selector="v|StatePill.k-untracked"><Setter Property="Foreground" Value="{DynamicResource StateUntracked}" /></Style>
+  <Style Selector="TextBlock.k-resolve"><Setter Property="Foreground" Value="{DynamicResource StateResolve}" /></Style>
+  <Style Selector="Border.k-resolve"><Setter Property="Background" Value="{DynamicResource StateResolve}" /></Style>
+  <Style Selector="v|StatePill.k-resolve"><Setter Property="Foreground" Value="{DynamicResource StateResolve}" /></Style>
+  <Style Selector="TextBlock.k-lock"><Setter Property="Foreground" Value="{DynamicResource StateLock}" /></Style>
+  <Style Selector="Border.k-lock"><Setter Property="Background" Value="{DynamicResource StateLock}" /></Style>
+  <Style Selector="v|StatePill.k-lock"><Setter Property="Foreground" Value="{DynamicResource StateLock}" /></Style>
+  <Style Selector="TextBlock.k-unchanged"><Setter Property="Foreground" Value="{DynamicResource LoafTextFaint}" /></Style>
+  <Style Selector="Border.k-unchanged"><Setter Property="Background" Value="{DynamicResource LoafTextFaint}" /></Style>
+  <Style Selector="v|StatePill.k-unchanged"><Setter Property="Foreground" Value="{DynamicResource LoafTextFaint}" /></Style>
+  <Style Selector="TextBlock.k-success"><Setter Property="Foreground" Value="{DynamicResource StateOk}" /></Style>
+  <Style Selector="Border.k-success"><Setter Property="Background" Value="{DynamicResource StateOk}" /></Style>
+  <Style Selector="v|StatePill.k-success"><Setter Property="Foreground" Value="{DynamicResource StateOk}" /></Style>
+  <Style Selector="TextBlock.k-error"><Setter Property="Foreground" Value="{DynamicResource StateResolve}" /></Style>
+  <Style Selector="Border.k-error"><Setter Property="Background" Value="{DynamicResource StateResolve}" /></Style>
+  <Style Selector="v|StatePill.k-error"><Setter Property="Foreground" Value="{DynamicResource StateResolve}" /></Style>
+  <Style Selector="TextBlock.k-warning"><Setter Property="Foreground" Value="{DynamicResource StateHijacked}" /></Style>
+  <Style Selector="Border.k-warning"><Setter Property="Background" Value="{DynamicResource StateHijacked}" /></Style>
+  <Style Selector="v|StatePill.k-warning"><Setter Property="Foreground" Value="{DynamicResource StateHijacked}" /></Style>
+  <Style Selector="TextBlock.k-info"><Setter Property="Foreground" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="Border.k-info"><Setter Property="Background" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="v|StatePill.k-info"><Setter Property="Foreground" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="TextBlock.k-accent"><Setter Property="Foreground" Value="{DynamicResource LoafAccent}" /></Style>
+  <Style Selector="Border.k-accent"><Setter Property="Background" Value="{DynamicResource LoafAccent}" /></Style>
+  <Style Selector="v|StatePill.k-accent"><Setter Property="Foreground" Value="{DynamicResource LoafAccent}" /></Style>
+
+  <Style Selector="v|StatePill">
+    <Setter Property="Foreground" Value="{DynamicResource LoafTextMuted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border CornerRadius="5" Opacity="0.16" Background="{TemplateBinding Foreground}" />
+          <TextBlock Text="{TemplateBinding Text}" Foreground="{TemplateBinding Foreground}" Margin="6,1.5,6,2"
+                     FontSize="9.5" FontWeight="Bold" LetterSpacing="0.5" HorizontalAlignment="Center" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Diff lines -->
+  <Style Selector="Border.d-add"><Setter Property="Background" Value="{DynamicResource DiffAddBack}" /></Style>
+  <Style Selector="Border.d-remove"><Setter Property="Background" Value="{DynamicResource DiffRemoveBack}" /></Style>
+  <Style Selector="Border.d-hunk"><Setter Property="Background" Value="{DynamicResource DiffHunkBack}" /></Style>
+  <Style Selector="Border.d-add Border.gutter"><Setter Property="Background" Value="{DynamicResource DiffAddGutter}" /></Style>
+  <Style Selector="Border.d-remove Border.gutter"><Setter Property="Background" Value="{DynamicResource DiffRemoveGutter}" /></Style>
+  <Style Selector="Border.d-add TextBlock.marker"><Setter Property="Foreground" Value="{DynamicResource StateAdd}" /></Style>
+  <Style Selector="Border.d-remove TextBlock.marker"><Setter Property="Foreground" Value="{DynamicResource StateDelete}" /></Style>
+  <Style Selector="Border.d-hunk TextBlock.code"><Setter Property="Foreground" Value="{DynamicResource StateEdit}" /></Style>
+  <Style Selector="Border.d-meta TextBlock.code"><Setter Property="Foreground" Value="{DynamicResource LoafTextFaint}" /><Setter Property="FontStyle" Value="Italic" /></Style>
+
+  <!-- Things that arrive: start hidden and slide in once Ui.Reveal adds "shown" -->
+  <Style Selector=":is(Control).reveal">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="RenderTransform" Value="translateY(10px) scale(0.98)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=":is(Control).reveal.shown">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="RenderTransform" Value="translateY(0px) scale(1)" />
+  </Style>
+  <Style Selector=":is(Control).reveal.shown.leaving">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="RenderTransform" Value="translateX(30px) scale(0.98)" />
+  </Style>
+
+  <!-- Sidebar rows -->
+  <Style Selector="Button.side">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Foreground" Value="{DynamicResource LoafText}" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LoafHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource LoafText}" />
+  </Style>
+  <Style Selector="Button.side.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LoafSelection}" />
+  </Style>
+  <Style Selector="Button.side:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.985)" />
+  </Style>
+
+  <Style Selector="Ellipse.dot">
+    <Setter Property="Width" Value="7" />
+    <Setter Property="Height" Value="7" />
+    <Setter Property="Fill" Value="{DynamicResource LoafTextFaint}" />
+  </Style>
+  <Style Selector="Ellipse.dot.on">
+    <Setter Property="Fill" Value="{DynamicResource StateOk}" />
+  </Style>
+</Styles>

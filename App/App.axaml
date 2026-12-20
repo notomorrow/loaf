@@ -1,0 +1,123 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Loaf.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+
+        <!-- Sourdough: the dark theme. Warm charcoal crumb, a golden crust accent. -->
+        <ResourceDictionary x:Key="Dark">
+          <Color x:Key="LoafWindowColor">#16120F</Color>
+          <SolidColorBrush x:Key="LoafWindow" Color="#16120F" />
+          <SolidColorBrush x:Key="LoafChrome" Color="#C0140F0C" />
+          <SolidColorBrush x:Key="LoafSidebar" Color="#A01A1512" />
+          <SolidColorBrush x:Key="LoafSurface" Color="#F01E1916" />
+          <SolidColorBrush x:Key="LoafCard" Color="#231D19" />
+          <SolidColorBrush x:Key="LoafRaised" Color="#2C2520" />
+          <SolidColorBrush x:Key="LoafHover" Color="#14FFF1DE" />
+          <SolidColorBrush x:Key="LoafPressed" Color="#20FFF1DE" />
+          <SolidColorBrush x:Key="LoafBorder" Color="#1FFFE8CC" />
+          <SolidColorBrush x:Key="LoafBorderStrong" Color="#33FFE8CC" />
+          <SolidColorBrush x:Key="LoafText" Color="#F4EADF" />
+          <SolidColorBrush x:Key="LoafTextMuted" Color="#B5A493" />
+          <SolidColorBrush x:Key="LoafTextFaint" Color="#7F7064" />
+          <SolidColorBrush x:Key="LoafAccent" Color="#E9A856" />
+          <SolidColorBrush x:Key="LoafAccentHover" Color="#F3BA6E" />
+          <SolidColorBrush x:Key="LoafAccentPressed" Color="#D39342" />
+          <SolidColorBrush x:Key="LoafOnAccent" Color="#2A1906" />
+          <SolidColorBrush x:Key="LoafAccentSoft" Color="#2EE9A856" />
+          <SolidColorBrush x:Key="LoafSelection" Color="#38E9A856" />
+          <SolidColorBrush x:Key="LoafScrim" Color="#99080605" />
+          <SolidColorBrush x:Key="LoafCode" Color="#191512" />
+
+          <SolidColorBrush x:Key="StateEdit" Color="#7AB0E6" />
+          <SolidColorBrush x:Key="StateAdd" Color="#93CF8F" />
+          <SolidColorBrush x:Key="StateDelete" Color="#EC8A7C" />
+          <SolidColorBrush x:Key="StateMove" Color="#C8A0EC" />
+          <SolidColorBrush x:Key="StateHijacked" Color="#F2A35C" />
+          <SolidColorBrush x:Key="StateMissing" Color="#A0938A" />
+          <SolidColorBrush x:Key="StateUntracked" Color="#79C7C1" />
+          <SolidColorBrush x:Key="StateLock" Color="#E9A856" />
+          <SolidColorBrush x:Key="StateResolve" Color="#F27A7A" />
+          <SolidColorBrush x:Key="StateOk" Color="#93CF8F" />
+
+          <SolidColorBrush x:Key="DiffAddBack" Color="#2293CF8F" />
+          <SolidColorBrush x:Key="DiffAddGutter" Color="#3893CF8F" />
+          <SolidColorBrush x:Key="DiffRemoveBack" Color="#22EC8A7C" />
+          <SolidColorBrush x:Key="DiffRemoveGutter" Color="#38EC8A7C" />
+          <SolidColorBrush x:Key="DiffHunkBack" Color="#1A7AB0E6" />
+        </ResourceDictionary>
+
+        <!-- Brioche: the light theme. Cream crumb, a toasted accent. -->
+        <ResourceDictionary x:Key="Light">
+          <Color x:Key="LoafWindowColor">#FBF6EF</Color>
+          <SolidColorBrush x:Key="LoafWindow" Color="#FBF6EF" />
+          <SolidColorBrush x:Key="LoafChrome" Color="#D0F7F0E6" />
+          <SolidColorBrush x:Key="LoafSidebar" Color="#B0F3EADF" />
+          <SolidColorBrush x:Key="LoafSurface" Color="#F5FDFAF6" />
+          <SolidColorBrush x:Key="LoafCard" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="LoafRaised" Color="#F4ECE2" />
+          <SolidColorBrush x:Key="LoafHover" Color="#10603A10" />
+          <SolidColorBrush x:Key="LoafPressed" Color="#1C603A10" />
+          <SolidColorBrush x:Key="LoafBorder" Color="#24603A10" />
+          <SolidColorBrush x:Key="LoafBorderStrong" Color="#3A603A10" />
+          <SolidColorBrush x:Key="LoafText" Color="#2A1F17" />
+          <SolidColorBrush x:Key="LoafTextMuted" Color="#6C5B4D" />
+          <SolidColorBrush x:Key="LoafTextFaint" Color="#9D8C7D" />
+          <SolidColorBrush x:Key="LoafAccent" Color="#C77E2B" />
+          <SolidColorBrush x:Key="LoafAccentHover" Color="#B87224" />
+          <SolidColorBrush x:Key="LoafAccentPressed" Color="#A4641D" />
+          <SolidColorBrush x:Key="LoafOnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="LoafAccentSoft" Color="#24C77E2B" />
+          <SolidColorBrush x:Key="LoafSelection" Color="#30C77E2B" />
+          <SolidColorBrush x:Key="LoafScrim" Color="#662A1F17" />
+          <SolidColorBrush x:Key="LoafCode" Color="#FDFBF8" />
+
+          <SolidColorBrush x:Key="StateEdit" Color="#2F6FB3" />
+          <SolidColorBrush x:Key="StateAdd" Color="#3C8A3A" />
+          <SolidColorBrush x:Key="StateDelete" Color="#C2483A" />
+          <SolidColorBrush x:Key="StateMove" Color="#8A55BF" />
+          <SolidColorBrush x:Key="StateHijacked" Color="#C46A16" />
+          <SolidColorBrush x:Key="StateMissing" Color="#857668" />
+          <SolidColorBrush x:Key="StateUntracked" Color="#2A8C86" />
+          <SolidColorBrush x:Key="StateLock" Color="#C77E2B" />
+          <SolidColorBrush x:Key="StateResolve" Color="#C93838" />
+          <SolidColorBrush x:Key="StateOk" Color="#3C8A3A" />
+
+          <SolidColorBrush x:Key="DiffAddBack" Color="#1F3C8A3A" />
+          <SolidColorBrush x:Key="DiffAddGutter" Color="#333C8A3A" />
+          <SolidColorBrush x:Key="DiffRemoveBack" Color="#1FC2483A" />
+          <SolidColorBrush x:Key="DiffRemoveGutter" Color="#33C2483A" />
+          <SolidColorBrush x:Key="DiffHunkBack" Color="#142F6FB3" />
+        </ResourceDictionary>
+
+      </ResourceDictionary.ThemeDictionaries>
+
+      <FontFamily x:Key="LoafFont">fonts:Inter#Inter, $Default</FontFamily>
+      <FontFamily x:Key="LoafMono">Cascadia Mono, Cascadia Code, Consolas, Menlo, monospace</FontFamily>
+      <FontFamily x:Key="LoafIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+      <CornerRadius x:Key="LoafRadius">8</CornerRadius>
+      <CornerRadius x:Key="LoafCardRadius">12</CornerRadius>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#E9A856" AltHigh="#16120F" AltLow="#16120F" AltMedium="#16120F" AltMediumHigh="#16120F" AltMediumLow="#16120F"
+                               BaseHigh="#F4EADF" BaseLow="#3A302A" BaseMedium="#B5A493" BaseMediumHigh="#D9CABB" BaseMediumLow="#7F7064"
+                               ChromeAltLow="#D9CABB" ChromeBlackHigh="#000000" ChromeBlackLow="#D9CABB" ChromeBlackMedium="#000000" ChromeBlackMediumLow="#000000"
+                               ChromeDisabledHigh="#3A302A" ChromeDisabledLow="#7F7064" ChromeGray="#9C8B7C" ChromeHigh="#9C8B7C" ChromeLow="#231D19"
+                               ChromeMedium="#2C2520" ChromeMediumLow="#3A302A" ChromeWhite="#FFFFFF" ListLow="#2C2520" ListMedium="#3A302A"
+                               RegionColor="#16120F" />
+        <ColorPaletteResources x:Key="Light" Accent="#C77E2B" RegionColor="#FBF6EF" BaseHigh="#2A1F17" BaseMedium="#6C5B4D" BaseLow="#E3D5C5"
+                               ChromeLow="#F4ECE2" ChromeMedium="#EFE5D9" ListLow="#F4ECE2" ListMedium="#E9DDCF" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://Loaf/Styles/Loaf.axaml" />
+    <StyleInclude Source="avares://Loaf/Styles/Kinds.axaml" />
+  </Application.Styles>
+
+</Application>

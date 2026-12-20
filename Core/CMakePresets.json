@@ -1,0 +1,30 @@
+{
+	"version": 6,
+	"cmakeMinimumRequired": { "major": 3, "minor": 30, "patch": 0 },
+	"configurePresets": [
+		{
+			"name": "windows",
+			"displayName": "Windows (Ninja, MSVC)",
+			"generator": "Ninja Multi-Config",
+			"binaryDir": "${sourceDir}/../Build/Core",
+			"toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+			"architecture": { "value": "x64", "strategy": "external" },
+			"cacheVariables": {
+				"CMAKE_C_COMPILER": "cl",
+				"CMAKE_CXX_COMPILER": "cl",
+				"CMAKE_DEFAULT_BUILD_TYPE": "Development",
+				"LOAF_CRUMB_ROOT": "${sourceDir}/../../crumb",
+				"VCPKG_MANIFEST_DIR": "${sourceDir}/../../crumb",
+				"VCPKG_INSTALLED_DIR": "${sourceDir}/../Build/vcpkg_installed",
+				"VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+				"VCPKG_INSTALL_OPTIONS": "--no-print-usage"
+			},
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+		}
+	],
+	"buildPresets": [
+		{ "name": "windows-debug", "configurePreset": "windows", "configuration": "Debug" },
+		{ "name": "windows-dev", "configurePreset": "windows", "configuration": "Development" },
+		{ "name": "windows-shipping", "configurePreset": "windows", "configuration": "Shipping" }
+	]
+}

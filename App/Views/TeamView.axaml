@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.TeamView"
+             x:DataType="vm:TeamViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="24,14,20,8">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="h3" Text="Who's working on what" />
+        <TextBlock Classes="caption faint" Text="{Binding Summary}" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="tool" Command="{Binding RefreshCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" /></StackPanel>
+      </Button>
+    </Grid>
+
+    <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="24,0" />
+
+    <Panel Grid.Row="2">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Members}" Margin="18,4,18,18">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:TeamMember">
+              <Border Classes="card" Width="360" Margin="6" Padding="16,14" s:Ui.Reveal="True">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
+                    <Border Width="36" Height="36" CornerRadius="18" Background="{Binding Avatar}">
+                      <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding User}" />
+                        <Border Classes="chip" Padding="5,0" Background="{DynamicResource LoafAccentSoft}" IsVisible="{Binding IsMe}">
+                          <TextBlock Classes="caption" Text="this workspace" Foreground="{DynamicResource LoafAccent}" FontWeight="SemiBold" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Classes="caption faint" Text="{Binding Workspace}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding Summary}" VerticalAlignment="Center" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Files}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:TeamFile">
+                        <Grid ColumnDefinitions="64,*,Auto" Height="26" ToolTip.Tip="{Binding Path}">
+                          <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="caption faint" Text="{Binding Change}" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Classes="icon k-lock" Text="&#xE72E;" FontSize="11" IsVisible="{Binding IsLocked}" ToolTip.Tip="Locked" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+        <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
+          <TextBlock Classes="icon muted" Text="&#xE716;" FontSize="22" />
+        </Border>
+        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Nobody has anything open in this stream." />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

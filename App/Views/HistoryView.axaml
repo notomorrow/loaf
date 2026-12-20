@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.HistoryView"
+             x:DataType="vm:HistoryViewModel">
+
+  <Grid ColumnDefinitions="360,Auto,*">
+
+    <Grid RowDefinitions="Auto,Auto,*">
+      <StackPanel Margin="16,12,16,6" Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h3" Text="{Binding Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="1" Classes="tool" Padding="8,3" Command="{Binding ClearPathFilterCommand}" IsVisible="{Binding HasPathFilter}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9" /><TextBlock Classes="caption" Text="Whole stream" /></StackPanel>
+          </Button>
+        </Grid>
+        <TextBox Text="{Binding Filter}" Watermark="Filter by words, a person or #1204">
+          <TextBox.InnerLeftContent>
+            <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+      </StackPanel>
+      <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="16,0" />
+      <ListBox Grid.Row="2" Classes="rows" ItemsSource="{Binding Changes}" SelectedItem="{Binding Selected}">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:ChangeItem">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11" Height="50">
+              <Border Width="30" Height="30" CornerRadius="15" Background="{Binding Avatar}" ToolTip.Tip="{Binding User}">
+                <TextBlock Text="{Binding Initials}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="{Binding Summary}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="caption k-accent" FontWeight="SemiBold" Text="{Binding NumberText}" />
+                  <TextBlock Classes="caption faint" Text="{Binding User}" />
+                </StackPanel>
+              </StackPanel>
+              <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding When}" ToolTip.Tip="{Binding WhenFull}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+
+    <GridSplitter Grid.Column="1" Width="1" Background="{DynamicResource LoafBorder}" ResizeDirection="Columns" />
+
+    <Panel Grid.Column="2">
+      <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasDetail}">
+        <StackPanel Margin="22,16,22,10" Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Classes="h1 k-accent" Text="{Binding Selected.NumberText, FallbackValue=''}" />
+              <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Selected.Avatar, FallbackValue={x:Null}}" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Selected.Initials, FallbackValue=''}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Selected.User, FallbackValue=''}" />
+                <TextBlock Classes="caption faint" Text="{Binding DetailWhen}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="subtle" Command="{Binding CopyNumberCommand}" ToolTip.Tip="Copy the change number">
+                <TextBlock Classes="icon" Text="&#xE8C8;" FontSize="12" />
+              </Button>
+              <Button Classes="subtle" Command="{Binding SyncToSelectedCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE896;" FontSize="12" /><TextBlock Text="Sync to this change" /></StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+          <ScrollViewer MaxHeight="150">
+            <SelectableTextBlock Text="{Binding DetailDescription}" TextWrapping="Wrap" LineHeight="20" />
+          </ScrollViewer>
+        </StackPanel>
+
+        <Border Grid.Row="1" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" MaxHeight="210">
+          <ListBox Classes="rows" ItemsSource="{Binding DetailFiles}" SelectedItem="{Binding SelectedFile}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:ChangeFileItem">
+                <Grid ColumnDefinitions="68,*,Auto" Height="30">
+                  <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding FileName}" FontWeight="Medium" />
+                    <TextBlock Classes="caption faint" Text="{Binding Folder}" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+          <v:DiffView DataContext="{Binding Diff}" />
+        </Border>
+      </Grid>
+
+      <StackPanel IsVisible="{Binding !HasDetail}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+        <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
+          <TextBlock Classes="icon muted" Text="&#xE81C;" FontSize="22" />
+        </Border>
+        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Pick a change to see what it did." />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

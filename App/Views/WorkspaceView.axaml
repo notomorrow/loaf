@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.WorkspaceView"
+             x:DataType="vm:WorkspaceViewModel">
+
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Ctrl+D1" Command="{Binding SelectTabCommand}" CommandParameter="changes" />
+    <KeyBinding Gesture="Ctrl+D2" Command="{Binding SelectTabCommand}" CommandParameter="history" />
+    <KeyBinding Gesture="Ctrl+D3" Command="{Binding SelectTabCommand}" CommandParameter="team" />
+    <KeyBinding Gesture="Ctrl+D4" Command="{Binding SelectTabCommand}" CommandParameter="workspace" />
+    <KeyBinding Gesture="Ctrl+D5" Command="{Binding SelectTabCommand}" CommandParameter="depot" />
+    <KeyBinding Gesture="Ctrl+B" Command="{Binding ToggleFilePaneCommand}" />
+  </UserControl.KeyBindings>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+
+    <!-- Header -->
+    <Grid ColumnDefinitions="*,Auto" Margin="24,18,20,12">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Classes="h1" Text="{Binding Name}" />
+          <ProgressBar IsIndeterminate="True" Width="40" Height="3" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Border Classes="chip">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="icon muted" Text="&#xE8AB;" FontSize="11" />
+              <TextBlock Classes="caption muted" Text="{Binding Stream}" FontWeight="Medium" />
+            </StackPanel>
+          </Border>
+          <Border Classes="chip" ToolTip.Tip="The change the workspace was last synced to">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="icon muted" Text="&#xE896;" FontSize="11" />
+              <TextBlock Classes="caption muted" Text="{Binding HaveText}" FontWeight="Medium" />
+            </StackPanel>
+          </Border>
+          <Button Classes="tool" Padding="7,2" Command="{Binding RevealRootCommand}" ToolTip.Tip="Open the folder">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="icon" Text="&#xE838;" FontSize="11" />
+              <TextBlock Classes="caption" Text="{Binding Root}" />
+            </StackPanel>
+          </Button>
+          <Border Classes="chip" IsVisible="{Binding IsOffline}" ToolTip.Tip="{Binding OfflineReason}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="11" />
+              <TextBlock Classes="caption k-warning" Text="Offline: status from the local copy" FontWeight="Medium" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="subtle" Command="{Binding ReconcileCommand}" ToolTip.Tip="Open files that changed outside Crumb">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE762;" FontSize="13" />
+            <TextBlock Text="Reconcile" />
+          </StackPanel>
+        </Button>
+        <Button Classes="subtle icon" Command="{Binding SyncCommand}" ToolTip.Tip="Sync to a change, preview, or force…">
+          <TextBlock Classes="icon" Text="&#xE712;" FontSize="13" />
+        </Button>
+        <Button Classes="accent" Command="{Binding SyncHeadCommand}" IsEnabled="{Binding !IsSyncing}" ToolTip.Tip="Sync to head (Ctrl+Shift+S for options)">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE896;" FontSize="13" Foreground="{DynamicResource LoafOnAccent}" />
+            <TextBlock Text="Get latest" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Sync progress -->
+    <Border Grid.Row="1" Margin="24,0,20,10" Classes="card" Padding="14,10" IsVisible="{Binding IsSyncing}" s:Ui.Reveal="True">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <TextBlock Classes="icon k-accent" Text="&#xE895;" FontSize="14" />
+        <ProgressBar Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SyncProgress}" Height="5" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding SyncText}" VerticalAlignment="Center" MinWidth="160" />
+      </Grid>
+    </Border>
+
+    <!-- Body: the file trees beside the change views, as P4V lays them out -->
+    <Grid Name="Body" Grid.Row="2" ColumnDefinitions="340,Auto,*">
+
+      <!-- File pane -->
+      <Border Name="FilePane" Background="{DynamicResource LoafHover}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0"
+              IsVisible="{Binding IsFilePaneOpen}">
+        <Grid RowDefinitions="Auto,*">
+          <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1" Padding="8,0,4,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton Classes="tab" GroupName="{Binding Root, StringFormat='{}{0}:files'}" IsChecked="{Binding IsWorkspaceFilesTab}" ToolTip.Tip="The files on this machine (Ctrl+4)">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Classes="icon" Text="&#xE80F;" FontSize="12" />
+                    <TextBlock Text="Workspace" />
+                  </StackPanel>
+                </RadioButton>
+                <RadioButton Classes="tab" GroupName="{Binding Root, StringFormat='{}{0}:files'}" IsChecked="{Binding IsDepotTab}" ToolTip.Tip="The stream as the server has it (Ctrl+5)">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Classes="icon" Text="&#xE968;" FontSize="12" />
+                    <TextBlock Text="Depot" />
+                  </StackPanel>
+                </RadioButton>
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghost icon" Width="26" Height="26" VerticalAlignment="Center"
+                      Command="{Binding ToggleFilePaneCommand}" ToolTip.Tip="Hide the file trees (Ctrl+B)">
+                <TextBlock Classes="icon" Text="&#xE76B;" FontSize="10" />
+              </Button>
+            </Grid>
+          </Border>
+          <Panel Grid.Row="1">
+            <v:FilesView DataContext="{Binding Files}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsWorkspaceFilesTab}" />
+            <v:DepotView DataContext="{Binding Depot}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsDepotTab}" />
+          </Panel>
+        </Grid>
+      </Border>
+
+      <GridSplitter Name="Splitter" Grid.Column="1" Width="1" Background="{DynamicResource LoafBorder}" ResizeDirection="Columns"
+                    IsVisible="{Binding IsFilePaneOpen}" />
+
+      <!-- Change views -->
+      <Grid Grid.Column="2" RowDefinitions="Auto,*">
+        <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,1" Padding="8,0">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="ghost icon" Width="26" Height="26" VerticalAlignment="Center" Margin="0,0,6,0"
+                    Command="{Binding ToggleFilePaneCommand}" IsVisible="{Binding !IsFilePaneOpen}" ToolTip.Tip="Show the file trees (Ctrl+B)">
+              <TextBlock Classes="icon" Text="&#xE76C;" FontSize="10" />
+            </Button>
+            <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsChangesTab}" ToolTip.Tip="Ctrl+1">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Text="Changes" />
+                <Border Classes="chip" Padding="6,0" Background="{DynamicResource LoafAccentSoft}" IsVisible="{Binding OpenedCount, Converter={x:Static s:IsSetConverter.Instance}}">
+                  <TextBlock Classes="caption" Foreground="{DynamicResource LoafAccent}" FontWeight="SemiBold" Text="{Binding OpenedCount}" />
+                </Border>
+                <Border Classes="chip" Padding="6,0" IsVisible="{Binding LocalCount, Converter={x:Static s:IsSetConverter.Instance}}" ToolTip.Tip="Changed outside Crumb">
+                  <TextBlock Classes="caption k-warning" FontWeight="SemiBold" Text="{Binding LocalCount}" />
+                </Border>
+              </StackPanel>
+            </RadioButton>
+            <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsHistoryTab}" Content="History" ToolTip.Tip="Ctrl+2" />
+            <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsTeamTab}" Content="Team" ToolTip.Tip="Ctrl+3" />
+          </StackPanel>
+        </Border>
+
+        <Panel Grid.Row="1">
+          <v:ChangesView DataContext="{Binding Changes}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsChangesTab}" />
+          <v:HistoryView DataContext="{Binding History}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsHistoryTab}" />
+          <v:TeamView DataContext="{Binding Team}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsTeamTab}" />
+        </Panel>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

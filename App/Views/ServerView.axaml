@@ -1,0 +1,163 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.ServerView"
+             x:DataType="vm:ServerViewModel">
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="28,22,28,28" Spacing="18" MaxWidth="1100" HorizontalAlignment="Stretch">
+
+      <!-- Header -->
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+        <Border Width="52" Height="52" CornerRadius="14" Background="{DynamicResource LoafAccentSoft}">
+          <TextBlock Classes="icon k-accent" Text="&#xE968;" FontSize="22" />
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+          <TextBlock Classes="h1" Text="{Binding Address}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Ellipse Classes="dot" Classes.on="{Binding Node.IsConnected}" VerticalAlignment="Center" />
+            <TextBlock Classes="caption muted" Text="{Binding Node.User, StringFormat='Signed in as {0}'}" IsVisible="{Binding Node.User, Converter={x:Static s:IsSetConverter.Instance}}" />
+            <TextBlock Classes="caption faint" Text="·" />
+            <TextBlock Classes="caption faint" Text="{Binding Version}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <ProgressBar IsIndeterminate="True" Width="40" Height="3" MinWidth="0" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
+          <Button Classes="subtle" Command="{Binding RefreshCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" /></StackPanel>
+          </Button>
+          <Button Classes="ghost" Command="{Binding LogoutCommand}" Content="Log out" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Problem -->
+      <Border Classes="card" Padding="16,14" IsVisible="{Binding HasProblem}">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <TextBlock Classes="icon k-error" Text="&#xE783;" FontSize="18" VerticalAlignment="Top" />
+          <StackPanel Grid.Column="1" Spacing="3">
+            <TextBlock FontWeight="SemiBold" Text="Can't reach this server" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Problem}" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" Content="Connect…"
+                  Command="{Binding Main.ConnectCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- Numbers -->
+      <UniformGrid Columns="3" IsVisible="{Binding IsLoaded}">
+        <Border Classes="card" Padding="18,14" Margin="0,0,8,0">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="section" Text="NEWEST CHANGE" />
+            <TextBlock Classes="h1" Text="{Binding LatestChange}" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" Padding="18,14" Margin="4,0">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="section" Text="STREAMS" />
+            <TextBlock Classes="h1" Text="{Binding StreamCount}" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" Padding="18,14" Margin="8,0,0,0">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="section" Text="WORKSPACES SHOWN" />
+            <TextBlock Classes="h1" Text="{Binding Workspaces.Count}" />
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+
+      <!-- Depots -->
+      <Border Classes="card" Padding="20,16" IsVisible="{Binding IsLoaded}">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="h2" Text="Depots and streams" />
+              <TextBlock Classes="caption faint" Text="Click a stream to make a workspace on it." />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="tool" Command="{Binding NewUserCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE77B;" FontSize="12" /><TextBlock Text="New user" /></StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="subtle" Command="{Binding NewDepotCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE710;" FontSize="12" /><TextBlock Text="New depot" /></StackPanel>
+            </Button>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Depots}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:DepotItem">
+                <Grid ColumnDefinitions="160,*" Margin="0,4">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,6,0,0">
+                    <TextBlock Classes="icon muted" Text="&#xE8F1;" FontSize="13" />
+                    <TextBlock FontWeight="SemiBold" Text="{Binding Root}" />
+                  </StackPanel>
+                  <ItemsControl Grid.Column="1" ItemsSource="{Binding Streams}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Button Classes="subtle" Margin="0,0,6,6" Padding="10,4" ToolTip.Tip="New workspace on this stream"
+                                Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).NewWorkspaceOnCommand}" CommandParameter="{Binding}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Classes="icon k-accent" Text="&#xE8AB;" FontSize="11" />
+                            <TextBlock Classes="caption" Text="{Binding}" FontWeight="Medium" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Workspaces -->
+      <Border Classes="card" Padding="20,16" IsVisible="{Binding IsLoaded}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+            <TextBlock Classes="h2" Text="Workspaces" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowAllWorkspaces}" OnContent="Everyone's" OffContent="Mine" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Classes="accent" Command="{Binding NewWorkspaceCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE710;" FontSize="12" Foreground="{DynamicResource LoafOnAccent}" /><TextBlock Text="New workspace" /></StackPanel>
+            </Button>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Workspaces}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:ServerWorkspaceItem">
+                <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="0,10">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border Width="34" Height="34" CornerRadius="9" Background="{Binding Avatar}" Opacity="0.9">
+                      <TextBlock Text="{Binding Initials}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                        <TextBlock Classes="caption muted" Text="{Binding Stream}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Classes="caption faint" TextTrimming="CharacterEllipsis">
+                        <Run Text="{Binding Root}" /><Run Text=" on " /><Run Text="{Binding Host}" /><Run Text=" · " /><Run Text="{Binding Owner}" /><Run Text=" · " /><Run Text="{Binding Created}" />
+                      </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Classes="subtle" IsVisible="{Binding IsLocal}" Content="Open"
+                              Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}" />
+                      <Border Classes="chip" IsVisible="{Binding !IsLocal}">
+                        <TextBlock Classes="caption faint" Text="not on this machine" />
+                      </Border>
+                      <Button Classes="ghost icon" Width="30" Height="30" ToolTip.Tip="Delete this workspace from the server"
+                              Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).DeleteCommand}" CommandParameter="{Binding}">
+                        <TextBlock Classes="icon" Text="&#xE74D;" FontSize="12" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

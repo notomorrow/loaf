@@ -1,0 +1,577 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Loaf.Bridge;
+using Loaf.Services;
+
+namespace Loaf.ViewModels;
+
+/// <summary>What the window lends view models: pickers, the clipboard, the file manager and the theme.</summary>
+public interface IUiHost
+{
+	Task<string?> PickFolderAsync(string title);
+	Task CopyAsync(string text);
+	void Reveal(string path);
+	void ApplyTheme(bool dark);
+}
+
+/// <summary>The window's state: the sidebar of servers and workspaces, the page, and everything that floats above it.</summary>
+public sealed partial class MainViewModel : ViewModelBase
+{
+	private const int kMaxLogLines = 4000;
+
+	private readonly Dictionary<string, WorkspaceViewModel> mWorkspacePages = [];
+	private readonly Dictionary<string, ServerViewModel> mServerPages = [];
+	private readonly WelcomeViewModel mWelcome;
+	private readonly Dictionary<string, WorkspaceWatcher> mWatchers = new(StringComparer.OrdinalIgnoreCase);
+
+	public MainViewModel()
+	{
+		mWelcome = new WelcomeViewModel(this);
+		Page = mWelcome;
+		Settings.Load();
+		Palette = new PaletteViewModel(this);
+		Core.Finished += OnFinished;
+		Core.ConnectionSeen += OnConnectionSeen;
+	}
+
+	public CrumbCore Core => CrumbCore.Instance;
+	public SettingsStore Settings { get; } = new();
+	public IUiHost? Host { get; set; }
+
+	public ObservableCollection<ServerNode> Servers { get; } = [];
+	public ObservableCollection<ToastViewModel> Toasts { get; } = [];
+	public ObservableCollection<LogLineViewModel> Log { get; } = [];
+	public PaletteViewModel Palette { get; }
+
+	[ObservableProperty]
+	public partial PageViewModel? Page { get; set; }
+
+	[ObservableProperty]
+	public partial object? SelectedNode { get; set; }
+
+	[ObservableProperty]
+	public partial bool IsLogOpen { get; set; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasDialog))]
+	public partial DialogViewModel? Dialog { get; set; }
+
+	public bool HasDialog => Dialog is not null;
+
+	[ObservableProperty]
+	public partial bool IsPaletteOpen { get; set; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsBusy))]
+	public partial int BusyCount { get; set; }
+
+	public bool IsBusy => BusyCount > 0;
+
+	[ObservableProperty]
+	public partial string Activity { get; set; } = "Ready";
+
+	[ObservableProperty]
+	public partial bool IsDark { get; set; } = true;
+
+	[ObservableProperty]
+	public partial int ErrorCount { get; set; }
+
+	public bool HasNoServers => Servers.Count == 0;
+
+	/// <summary>The workspace page shown now, or null.</summary>
+	public WorkspaceViewModel? CurrentWorkspace => Page as WorkspaceViewModel;
+
+	partial void OnPageChanged(PageViewModel? value) => OnPropertyChanged(nameof(CurrentWorkspace));
+
+	public async Task InitializeAsync()
+	{
+		if (Core.IsAvailable)
+		{
+			try
+			{
+				var paths = await Core.Call<PathsDto>(Sessions.App, "app.paths");
+				Settings.UseFolder(paths.Config);
+			}
+			catch (CoreException)
+			{
+				// The default folder will do.
+			}
+		}
+
+		var settings = Settings.Load();
+		IsDark = settings.Theme != "light";
+		Host?.ApplyTheme(IsDark);
+
+		if (!Core.IsAvailable)
+		{
+			return;
+		}
+
+		await LoadSidebarAsync();
+
+		var last = settings.LastSelection;
+		var node = AllNodes().FirstOrDefault(candidate => KeyOf(candidate) == last)
+			?? (object?)Servers.SelectMany(server => server.Workspaces).FirstOrDefault(workspace => workspace.IsValid)
+			?? Servers.FirstOrDefault();
+
+		if (node is not null)
+		{
+			Select(node);
+		}
+	}
+
+	private IEnumerable<object> AllNodes()
+	{
+		foreach (var server in Servers)
+		{
+			yield return server;
+
+			foreach (var workspace in server.Workspaces)
+			{
+				yield return workspace;
+			}
+		}
+	}
+
+	private static string? KeyOf(object node) => node switch
+	{
+		ServerNode server => server.Key,
+		WorkspaceNode workspace => workspace.Key,
+		_ => null,
+	};
+
+	/// <summary>Builds the sidebar: servers from Crumb's credentials, then each remembered workspace under its server.</summary>
+	private async Task LoadSidebarAsync()
+	{
+		try
+		{
+			var servers = await Core.Call<ServersDto>(Sessions.App, "app.servers");
+
+			foreach (var address in servers.Servers ?? [])
+			{
+				GetOrAddServer(address).HasToken = true;
+			}
+		}
+		catch (CoreException exception)
+		{
+			Toast("error", "Couldn't read Crumb's credentials", exception.Message);
+		}
+
+		var probes = Settings.Current.Workspaces.Select(ProbeAsync).ToList();
+		await Task.WhenAll(probes);
+		OnPropertyChanged(nameof(HasNoServers));
+	}
+
+	private async Task<WorkspaceNode> ProbeAsync(string root)
+	{
+		var node = new WorkspaceNode(root);
+
+		try
+		{
+			var probe = await Core.Call<ProbeDto>(Sessions.App, "app.probe", new { folder = root });
+			node.Name = probe.Name;
+			node.Stream = probe.Stream;
+			node.Server = probe.Server;
+			GetOrAddServer(probe.Server).Workspaces.Add(node);
+			Watch(node);
+		}
+		catch (CoreException exception)
+		{
+			node.Problem = exception.Message;
+			GetOrAddServer("Unavailable").Workspaces.Add(node);
+		}
+
+		return node;
+	}
+
+	public ServerNode GetOrAddServer(string address)
+	{
+		var server = Servers.FirstOrDefault(candidate => string.Equals(candidate.Address, address, StringComparison.OrdinalIgnoreCase));
+
+		if (server is null)
+		{
+			server = new ServerNode(address);
+			Servers.Add(server);
+			OnPropertyChanged(nameof(HasNoServers));
+		}
+
+		return server;
+	}
+
+	[RelayCommand]
+	public void Select(object? node)
+	{
+		if (node is null)
+		{
+			return;
+		}
+
+		foreach (var candidate in AllNodes())
+		{
+			switch (candidate)
+			{
+				case ServerNode server:
+					server.IsSelectedNode = ReferenceEquals(server, node);
+					break;
+				case WorkspaceNode workspace:
+					workspace.IsSelectedNode = ReferenceEquals(workspace, node);
+					break;
+			}
+		}
+
+		SelectedNode = node;
+		PageViewModel page = node switch
+		{
+			WorkspaceNode { IsValid: true } workspace => GetWorkspacePage(workspace),
+			ServerNode server when server.Address != "Unavailable" => GetServerPage(server),
+			_ => mWelcome,
+		};
+
+		Page = page;
+		Settings.Current.LastSelection = KeyOf(node);
+		Settings.Save();
+		_ = page.OnShownAsync(from_focus: false);
+	}
+
+	public WorkspaceViewModel GetWorkspacePage(WorkspaceNode node)
+	{
+		if (!mWorkspacePages.TryGetValue(node.Root, out var page))
+		{
+			page = new WorkspaceViewModel(this, node);
+			mWorkspacePages[node.Root] = page;
+
+			if (mWatchers.TryGetValue(node.Root, out var watcher))
+			{
+				watcher.WatchTree();
+			}
+		}
+
+		return page;
+	}
+
+	private ServerViewModel GetServerPage(ServerNode node)
+	{
+		if (!mServerPages.TryGetValue(node.Address, out var page))
+		{
+			page = new ServerViewModel(this, node);
+			mServerPages[node.Address] = page;
+		}
+
+		return page;
+	}
+
+	/// <summary>Remembers a workspace root, adds it to the sidebar and selects it.</summary>
+	public async Task AddWorkspaceAsync(string folder)
+	{
+		ProbeDto probe;
+
+		try
+		{
+			probe = await Core.Call<ProbeDto>(Sessions.App, "app.probe", new { folder });
+		}
+		catch (CoreException exception)
+		{
+			Toast("error", "That folder isn't in a workspace", exception.Message);
+			return;
+		}
+
+		var existing = AllNodes().OfType<WorkspaceNode>().FirstOrDefault(node => SamePath(node.Root, probe.Root));
+
+		if (existing is null)
+		{
+			existing = new WorkspaceNode(probe.Root) { Name = probe.Name, Stream = probe.Stream, Server = probe.Server };
+			GetOrAddServer(probe.Server).Workspaces.Add(existing);
+			Watch(existing);
+			Settings.Current.Workspaces.Add(probe.Root);
+			Settings.Save();
+		}
+
+		Select(existing);
+	}
+
+	public void RemoveWorkspace(WorkspaceNode node)
+	{
+		foreach (var server in Servers)
+		{
+			server.Workspaces.Remove(node);
+		}
+
+		Settings.Current.Workspaces.RemoveAll(root => SamePath(root, node.Root));
+		Settings.Save();
+		mWorkspacePages.Remove(node.Root);
+
+		if (mWatchers.Remove(node.Root, out var watcher))
+		{
+			watcher.Dispose();
+		}
+
+		if (ReferenceEquals(SelectedNode, node))
+		{
+			Page = mWelcome;
+			SelectedNode = null;
+		}
+	}
+
+	/// <summary>Starts watching a workspace's state, so a crumb command run anywhere on this machine shows up at once.</summary>
+	private void Watch(WorkspaceNode node)
+	{
+		if (!node.IsValid || mWatchers.ContainsKey(node.Root))
+		{
+			return;
+		}
+
+		try
+		{
+			mWatchers[node.Root] = new WorkspaceWatcher(node.Root, signal => Dispatcher.UIThread.Post(() => OnWorkspaceSignal(node, signal)));
+		}
+		catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
+		{
+			// Without a watcher the workspace still refreshes on focus and after every operation.
+		}
+	}
+
+	/// <summary>
+	/// Routes a change under one workspace: to its own page, and, when its state changed, to every open workspace on the
+	/// same stream, whose history and team views a submit or a checkout there changes, and to the server's page.
+	/// </summary>
+	private void OnWorkspaceSignal(WorkspaceNode node, WorkspaceSignal signal)
+	{
+		mWorkspacePages.TryGetValue(node.Root, out var page);
+		page?.OnSignal(signal, peer: false);
+
+		if (!signal.State)
+		{
+			return;
+		}
+
+		foreach (var other in mWorkspacePages.Values)
+		{
+			if (!ReferenceEquals(other, page)
+				&& string.Equals(other.Server, node.Server, StringComparison.OrdinalIgnoreCase)
+				&& string.Equals(other.Stream, node.Stream, StringComparison.OrdinalIgnoreCase))
+			{
+				other.OnSignal(signal, peer: true);
+			}
+		}
+
+		if (Page is ServerViewModel server && string.Equals(server.Address, node.Server, StringComparison.OrdinalIgnoreCase))
+		{
+			server.OnSignal();
+		}
+	}
+
+	private static bool SamePath(string a, string b) =>
+		string.Equals(a.Replace('\\', '/').TrimEnd('/'), b.Replace('\\', '/').TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+
+	/// <summary>Runs work with the busy indicator on, turning a failure into an error toast.</summary>
+	public async Task<bool> RunAsync(string activity, Func<Task> work, string? failure_title = null)
+	{
+		BusyCount++;
+		Activity = activity;
+
+		try
+		{
+			await work();
+			return true;
+		}
+		catch (CoreException exception)
+		{
+			Toast("error", failure_title ?? $"{activity} failed", exception.Message);
+			return false;
+		}
+		finally
+		{
+			BusyCount--;
+
+			if (BusyCount == 0)
+			{
+				Activity = "Ready";
+			}
+		}
+	}
+
+	public void Toast(string kind, string title, string message = "")
+	{
+		var toast = new ToastViewModel(kind, title, message);
+		Toasts.Add(toast);
+
+		while (Toasts.Count > 4)
+		{
+			Toasts.RemoveAt(0);
+		}
+
+		if (kind == "error")
+		{
+			ErrorCount++;
+		}
+
+		var lifetime = kind == "error" ? TimeSpan.FromSeconds(9) : TimeSpan.FromSeconds(4.5);
+		DispatcherTimer.RunOnce(() => DismissToast(toast), lifetime);
+	}
+
+	[RelayCommand]
+	private void DismissToast(ToastViewModel toast)
+	{
+		if (toast.IsLeaving || !Toasts.Contains(toast))
+		{
+			return;
+		}
+
+		toast.IsLeaving = true;
+		DispatcherTimer.RunOnce(() => Toasts.Remove(toast), TimeSpan.FromMilliseconds(220));
+	}
+
+	private void OnFinished(string op, IReadOnlyList<CoreLine> lines, bool ok, string? error)
+	{
+		Dispatcher.UIThread.Post(() =>
+		{
+			var now = DateTime.Now;
+
+			foreach (var line in lines)
+			{
+				Log.Add(new LogLineViewModel(now, line.State, line.Path, line.Detail, LogLineViewModel.KindOf(line.State)));
+			}
+
+			if (!ok)
+			{
+				Log.Add(new LogLineViewModel(now, "error", op, error ?? "", "resolve"));
+			}
+
+			while (Log.Count > kMaxLogLines)
+			{
+				Log.RemoveAt(0);
+			}
+		});
+	}
+
+	private void OnConnectionSeen(string session, bool connected, string user)
+	{
+		Dispatcher.UIThread.Post(() =>
+		{
+			string? address = null;
+
+			if (session.StartsWith("server:", StringComparison.Ordinal))
+			{
+				address = session["server:".Length..];
+			}
+			else if (session.StartsWith("ws:", StringComparison.Ordinal))
+			{
+				var root = session["ws:".Length..];
+				address = AllNodes().OfType<WorkspaceNode>().FirstOrDefault(node => node.Root == root)?.Server;
+
+				if (mWorkspacePages.TryGetValue(root, out var page))
+				{
+					page.IsConnected = connected;
+
+					if (user.Length > 0)
+					{
+						page.User = user;
+					}
+				}
+			}
+
+			if (address is null)
+			{
+				return;
+			}
+
+			var server = Servers.FirstOrDefault(candidate => candidate.Address == address);
+
+			if (server is not null)
+			{
+				server.IsConnected = connected;
+
+				if (user.Length > 0)
+				{
+					server.User = user;
+				}
+			}
+		});
+	}
+
+	public void ShowDialog(DialogViewModel dialog)
+	{
+		IsPaletteOpen = false;
+		Dialog = dialog;
+	}
+
+	public void CloseDialog()
+	{
+		Dialog = null;
+	}
+
+	[RelayCommand]
+	private void Connect() => ShowDialog(new ConnectDialogViewModel(this));
+
+	[RelayCommand]
+	private async Task OpenWorkspace()
+	{
+		if (Host is null)
+		{
+			return;
+		}
+
+		var folder = await Host.PickFolderAsync("Open a Crumb workspace");
+
+		if (folder is not null)
+		{
+			await AddWorkspaceAsync(folder);
+		}
+	}
+
+	[RelayCommand]
+	private void ToggleTheme()
+	{
+		IsDark = !IsDark;
+		Host?.ApplyTheme(IsDark);
+		Settings.Current.Theme = IsDark ? "dark" : "light";
+		Settings.Save();
+	}
+
+	[RelayCommand]
+	private void ToggleLog()
+	{
+		IsLogOpen = !IsLogOpen;
+		ErrorCount = 0;
+	}
+
+	[RelayCommand]
+	private void ClearLog() => Log.Clear();
+
+	[RelayCommand]
+	private void OpenPalette()
+	{
+		if (Dialog is not null)
+		{
+			return;
+		}
+
+		Palette.Open();
+		IsPaletteOpen = true;
+	}
+
+	[RelayCommand]
+	private void ClosePalette() => IsPaletteOpen = false;
+
+	[RelayCommand]
+	private async Task Refresh()
+	{
+		switch (Page)
+		{
+			case WorkspaceViewModel workspace:
+				await workspace.RefreshAllAsync();
+				break;
+			case ServerViewModel server:
+				await server.RefreshAsync();
+				break;
+		}
+	}
+
+	[RelayCommand]
+	private void Sync() => CurrentWorkspace?.ShowSyncDialog();
+
+	/// <summary>Called when the window regains focus: refresh the page if its data is a few seconds old.</summary>
+	public Task OnWindowActivatedAsync() => Page?.OnShownAsync(from_focus: true) ?? Task.CompletedTask;
+}

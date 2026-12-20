@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.DiffView"
+             x:DataType="vm:DiffViewModel">
+
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="18,12,18,10" MinHeight="36">
+      <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" IsVisible="{Binding Label, Converter={x:Static s:IsSetConverter.Instance}}" />
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock Classes="h3" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="caption faint" Text="{Binding Subtitle}" TextTrimming="LeadingCharacterEllipsis" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding HasStats}">
+        <TextBlock Classes="mono k-add" FontWeight="SemiBold" Text="{Binding Added, StringFormat='+{0}'}" />
+        <TextBlock Classes="mono k-delete" FontWeight="SemiBold" Text="{Binding Removed, StringFormat='−{0}'}" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Background="{DynamicResource LoafCode}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+      <Panel>
+        <ListBox Classes="plain" ItemsSource="{Binding Lines}" Background="Transparent" IsVisible="{Binding HasContent}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" Padding="0,6">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="vm:DiffLine">
+              <Border s:Ui.DiffKind="{Binding Kind}" MinHeight="19">
+                <Grid ColumnDefinitions="46,46,20,*">
+                  <Border Classes="gutter" Grid.ColumnSpan="2" />
+                  <TextBlock Classes="mono faint" FontSize="11.5" Text="{Binding OldNumber}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="1" Classes="mono faint" FontSize="11.5" Text="{Binding NewNumber}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="2" Classes="mono marker" Text="{Binding Marker}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                  <TextBlock Grid.Column="3" Classes="mono code" Text="{Binding Text}" VerticalAlignment="Center" Margin="2,0,24,0" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel IsVisible="{Binding HasMessage}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Margin="32" MaxWidth="420">
+          <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
+            <TextBlock Classes="icon muted" Text="{Binding MessageIcon}" FontSize="22" />
+          </Border>
+          <TextBlock Classes="muted" Text="{Binding Message}" TextWrapping="Wrap" TextAlignment="Center" />
+        </StackPanel>
+
+        <ProgressBar IsIndeterminate="True" Height="2" MinWidth="0" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

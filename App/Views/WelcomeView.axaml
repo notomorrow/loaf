@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             x:Class="Loaf.Views.WelcomeView"
+             x:DataType="vm:WelcomeViewModel">
+
+  <Grid>
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="520">
+      <v:LoafLogo Width="96" Height="96" HorizontalAlignment="Center" />
+      <TextBlock Classes="h1" FontSize="30" HorizontalAlignment="Center" Text="Welcome to Loaf" />
+      <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" LineHeight="21"
+                 Text="A fresh face for Crumb: your workspaces, what's opened in each, the stream's history and who holds which lock, all in one place." />
+
+      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,10,0,0">
+        <Button Classes="accent" Padding="18,9" Command="{Binding Main.ConnectCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE968;" FontSize="13" Foreground="{DynamicResource LoafOnAccent}" />
+            <TextBlock Text="Connect to a server" />
+          </StackPanel>
+        </Button>
+        <Button Classes="subtle" Padding="18,9" Command="{Binding Main.OpenWorkspaceCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon" Text="&#xE838;" FontSize="13" />
+            <TextBlock Text="Open a workspace" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+      <TextBlock Classes="caption faint" HorizontalAlignment="Center" Margin="0,6,0,0"
+                 Text="Tip: drop a workspace folder anywhere on this window, or press Ctrl K to do anything." />
+
+      <Border Classes="card" Padding="16,14" Margin="0,16,0,0" IsVisible="{Binding IsCoreMissing}">
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="icon k-error" Text="&#xE783;" FontSize="14" />
+            <TextBlock FontWeight="SemiBold" Text="loafcore isn't here" />
+          </StackPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding CoreProblem}" />
+          <TextBlock Classes="caption faint" TextWrapping="Wrap" Text="Run build.ps1 at the root of Loaf: it builds loafcore.dll over Crumb.Client and copies it beside the app." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

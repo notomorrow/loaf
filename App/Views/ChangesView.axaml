@@ -1,0 +1,174 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.ChangesView"
+             x:DataType="vm:ChangesViewModel">
+
+  <Grid ColumnDefinitions="380,Auto,*">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <!-- Toolbar -->
+      <WrapPanel Margin="12,8,12,2">
+        <Button Classes="tool" Command="{Binding RevertCommand}" IsEnabled="{Binding HasOpenedSelection}" ToolTip.Tip="Close the selected files and restore them">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE7A7;" FontSize="12" /><TextBlock Text="Revert" /></StackPanel>
+        </Button>
+        <Button Classes="tool" Command="{Binding LockCommand}" IsEnabled="{Binding HasOpenedSelection}" ToolTip.Tip="Take the lock so nobody else can submit them">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE72E;" FontSize="12" /><TextBlock Text="Lock" /></StackPanel>
+        </Button>
+        <Button Classes="tool" Command="{Binding UnlockCommand}" IsEnabled="{Binding HasOpenedSelection}">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE785;" FontSize="12" /><TextBlock Text="Unlock" /></StackPanel>
+        </Button>
+        <Button Classes="tool" Command="{Binding AddCommand}" IsEnabled="{Binding HasLocalSelection}" ToolTip.Tip="Open new files for add">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE710;" FontSize="12" /><TextBlock Text="Add" /></StackPanel>
+        </Button>
+        <Button Classes="tool" Command="{Binding ReconcileSelectionCommand}" IsEnabled="{Binding HasLocalSelection}" ToolTip.Tip="Open edits, deletes and adds made outside Crumb">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE762;" FontSize="12" /><TextBlock Text="Reconcile" /></StackPanel>
+        </Button>
+        <Button Classes="tool" IsEnabled="{Binding HasResolveSelection}" ToolTip.Tip="Settle files synced past their base">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE8AB;" FontSize="12" /><TextBlock Text="Resolve" /><TextBlock Classes="icon" Text="&#xE70D;" FontSize="8" /></StackPanel>
+          <Button.Flyout>
+            <MenuFlyout>
+              <MenuItem Header="Merge automatically" Command="{Binding ResolveCommand}" CommandParameter="auto" />
+              <MenuItem Header="Take theirs" Command="{Binding ResolveCommand}" CommandParameter="theirs" />
+              <MenuItem Header="Keep yours" Command="{Binding ResolveCommand}" CommandParameter="yours" />
+              <MenuItem Header="Merge with conflict markers" Command="{Binding ResolveCommand}" CommandParameter="markers" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="tool" IsEnabled="{Binding HasOpenedSelection}" ToolTip.Tip="Move the selected files to another pending change">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE8DE;" FontSize="12" /><TextBlock Text="Move to" /><TextBlock Classes="icon" Text="&#xE70D;" FontSize="8" /></StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <StackPanel MinWidth="220" Spacing="2">
+                <ItemsControl ItemsSource="{Binding Targets}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:ChangeTarget">
+                      <Button Classes="side" Content="{Binding Title}"
+                              Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).MoveToCommand}" CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Separator Margin="0,4" />
+                <Button Classes="side" Command="{Binding NewChangeCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Classes="icon" Text="&#xE710;" FontSize="11" /><TextBlock Text="New pending change…" /></StackPanel>
+                </Button>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="tool" Command="{Binding NewChangeCommand}" ToolTip.Tip="Make a numbered pending change">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE8F4;" FontSize="12" /><TextBlock Text="New change" /></StackPanel>
+        </Button>
+      </WrapPanel>
+
+      <!-- Files -->
+      <Panel Grid.Row="1">
+        <ListBox Name="List" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple" IsVisible="{Binding !IsEmpty}"
+                 SelectedItems="{Binding SelectedRows}" SelectedItem="{Binding FocusedRow}">
+          <ListBox.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="Revert" Command="{Binding RevertCommand}" IsEnabled="{Binding HasOpenedSelection}" />
+              <MenuItem Header="Lock" Command="{Binding LockCommand}" IsEnabled="{Binding HasOpenedSelection}" />
+              <MenuItem Header="Unlock" Command="{Binding UnlockCommand}" IsEnabled="{Binding HasOpenedSelection}" />
+              <MenuItem Header="Add" Command="{Binding AddCommand}" IsEnabled="{Binding HasLocalSelection}" />
+              <MenuItem Header="Reconcile" Command="{Binding ReconcileSelectionCommand}" IsEnabled="{Binding HasLocalSelection}" />
+              <MenuItem Header="Resolve automatically" Command="{Binding ResolveCommand}" CommandParameter="auto" IsEnabled="{Binding HasResolveSelection}" />
+              <Separator />
+              <MenuItem Header="History of this file" Command="{Binding ShowFileHistoryCommand}" />
+              <MenuItem Header="Show in Explorer" Command="{Binding RevealCommand}" />
+              <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" />
+            </ContextMenu>
+          </ListBox.ContextMenu>
+          <ListBox.DataTemplates>
+            <DataTemplate DataType="vm:GroupRow">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8" Height="40" Margin="0,4,0,0">
+                <Button Classes="ghost icon" Width="22" Height="22" Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).ToggleGroupCommand}" CommandParameter="{Binding}">
+                  <TextBlock Classes="icon" Text="{Binding Chevron}" FontSize="9" />
+                </Button>
+                <TextBlock Grid.Column="1" Classes="icon" s:Ui.Kind="{Binding Kind}" Text="{Binding Icon}" FontSize="13" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="caption faint" Text="{Binding Subtitle}" />
+                </StackPanel>
+                <Border Grid.Column="3" Classes="chip" VerticalAlignment="Center">
+                  <TextBlock Classes="caption muted" FontWeight="SemiBold" Text="{Binding Count}" />
+                </Border>
+                <Button Grid.Column="4" Classes="ghost icon" Width="24" Height="24" IsVisible="{Binding Change, Converter={x:Static s:IsSetConverter.Instance}}">
+                  <TextBlock Classes="icon" Text="&#xE712;" FontSize="11" />
+                  <Button.Flyout>
+                    <MenuFlyout>
+                      <MenuItem Header="Edit description…" Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).EditChangeCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Delete this change" Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).DeleteChangeCommand}" CommandParameter="{Binding}" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </Grid>
+            </DataTemplate>
+            <DataTemplate DataType="vm:FileRow">
+              <Grid ColumnDefinitions="30,88,*,Auto" Height="38">
+                <v:StatePill Grid.Column="1" s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                  <TextBlock Text="{Binding FileName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="caption faint" Text="{Binding Folder}" TextTrimming="LeadingCharacterEllipsis"
+                             IsVisible="{Binding Folder, Converter={x:Static s:IsSetConverter.Instance}}" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <TextBlock Classes="icon k-resolve" Text="&#xE7BA;" FontSize="12" IsVisible="{Binding NeedsResolve}" ToolTip.Tip="Needs resolve before it can be submitted" />
+                  <TextBlock Classes="icon k-warning" Text="&#xE896;" FontSize="12" IsVisible="{Binding IsOutOfDate}" ToolTip.Tip="Out of date: someone submitted a newer revision" />
+                  <TextBlock Classes="icon k-lock" Text="&#xE72E;" FontSize="12" IsVisible="{Binding IsLocked}" ToolTip.Tip="You hold the lock" />
+                  <TextBlock Classes="caption faint" Text="{Binding Detail}" MaxWidth="150" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.DataTemplates>
+        </ListBox>
+
+        <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="24">
+          <v:LoafLogo Width="64" Height="64" HorizontalAlignment="Center" Opacity="0.9" />
+          <TextBlock Classes="h3" HorizontalAlignment="Center" Text="Fresh out of the oven" />
+          <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="300"
+                     Text="Nothing is opened and nothing changed on disk. Check out files from the Files tab to start." />
+        </StackPanel>
+      </Panel>
+
+      <!-- Submit -->
+      <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="14,12,14,14">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SubmitTarget}" HorizontalAlignment="Stretch" />
+          </Grid>
+          <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="84"
+                   Watermark="Describe the change. The first line is its summary.">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SubmitCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <Panel>
+            <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="36"
+                    Command="{Binding SubmitCommand}" IsEnabled="{Binding CanSubmit}" IsVisible="{Binding !IsSubmitting}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="icon" Text="&#xE898;" FontSize="13" Foreground="{DynamicResource LoafOnAccent}" />
+                <TextBlock Text="{Binding SubmitText}" />
+              </StackPanel>
+            </Button>
+            <StackPanel Spacing="6" IsVisible="{Binding IsSubmitting}" Height="36" VerticalAlignment="Center">
+              <ProgressBar Minimum="0" Maximum="1" Value="{Binding SubmitProgress}" Height="5" Margin="0,8,0,0">
+                <ProgressBar.Transitions>
+                  <Transitions><DoubleTransition Property="Value" Duration="0:0:0.35" Easing="CubicEaseOut" /></Transitions>
+                </ProgressBar.Transitions>
+              </ProgressBar>
+              <TextBlock Classes="caption muted" Text="{Binding SubmitStage}" />
+            </StackPanel>
+          </Panel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <GridSplitter Grid.Column="1" Width="1" Background="{DynamicResource LoafBorder}" ResizeDirection="Columns" />
+
+    <v:DiffView Grid.Column="2" DataContext="{Binding Diff}" />
+  </Grid>
+</UserControl>

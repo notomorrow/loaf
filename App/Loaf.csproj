@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>preview</LangVersion>
+    <AssemblyName>Loaf</AssemblyName>
+    <RootNamespace>Loaf</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <TieredPGO>true</TieredPGO>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Which build of loafcore to copy beside the app: Debug, Development or Shipping. -->
+    <LoafCoreConfig Condition="'$(LoafCoreConfig)' == ''">Development</LoafCoreConfig>
+    <LoafCorePath>$(MSBuildThisFileDirectory)..\Build\Core\bin\$(LoafCoreConfig)\loafcore.dll</LoafCorePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.20" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.20" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.20" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.20" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Avalonia.Diagnostics" Version="11.3.20" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Condition="Exists('Assets')" />
+    <None Include="$(LoafCorePath)" Link="loafcore.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(LoafCorePath)')" />
+  </ItemGroup>
+
+  <Target Name="WarnMissingLoafCore" BeforeTargets="Build" Condition="!Exists('$(LoafCorePath)')">
+    <Warning Text="loafcore.dll is not built yet ($(LoafCorePath)). Run build.ps1, or Loaf will start without Crumb." />
+  </Target>
+
+</Project>

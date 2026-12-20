@@ -319,6 +319,13 @@
         </StackPanel>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Button Classes="tool" Padding="8,2" Command="{Binding RestartToUpdateCommand}" IsVisible="{Binding HasUpdate}"
+                  ToolTip.Tip="Close Loaf, put the new version in place and open it again">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="icon k-accent" Text="&#xE777;" FontSize="11" />
+              <TextBlock Classes="caption k-accent" Text="{Binding UpdateVersion, StringFormat='Restart for Loaf {0}'}" FontWeight="SemiBold" />
+            </StackPanel>
+          </Button>
           <ProgressBar IsIndeterminate="True" Width="60" Height="3" MinWidth="0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
           <TextBlock Classes="caption muted" Text="{Binding Activity}" VerticalAlignment="Center" />
           <Button Classes="tool" Padding="8,2" Command="{Binding ToggleLogCommand}" ToolTip.Tip="Activity log (Ctrl+`)">

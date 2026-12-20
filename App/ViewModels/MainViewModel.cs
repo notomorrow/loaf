@@ -14,6 +14,9 @@ public interface IUiHost
 	Task CopyAsync(string text);
 	void Reveal(string path);
 	void ApplyTheme(bool dark);
+
+	/// <summary>Closes Loaf as its close button does.</summary>
+	void Quit();
 }
 
 /// <summary>The window's state: the sidebar of servers and workspaces, the page, and everything that floats above it.</summary>
@@ -78,6 +81,17 @@ public sealed partial class MainViewModel : ViewModelBase
 	[ObservableProperty]
 	public partial int ErrorCount { get; set; }
 
+	public Updater Updater { get; } = new();
+
+	/// <summary>A newer Loaf downloaded and waiting for a restart, or null.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasUpdate))]
+	public partial string? UpdateVersion { get; set; }
+
+	public bool HasUpdate => UpdateVersion is not null;
+
+	private bool mIsCheckingForUpdates;
+
 	public bool HasNoServers => Servers.Count == 0;
 
 	/// <summary>The workspace page shown now, or null.</summary>
@@ -103,6 +117,7 @@ public sealed partial class MainViewModel : ViewModelBase
 		var settings = Settings.Load();
 		IsDark = settings.Theme != "light";
 		Host?.ApplyTheme(IsDark);
+		_ = WatchForUpdatesAsync();
 
 		if (!Core.IsAvailable)
 		{
@@ -528,6 +543,106 @@ public sealed partial class MainViewModel : ViewModelBase
 		Host?.ApplyTheme(IsDark);
 		Settings.Current.Theme = IsDark ? "dark" : "light";
 		Settings.Save();
+	}
+
+	/// <summary>Downloads newer releases in the background while Loaf is open, until one is ready for a restart.</summary>
+	private async Task WatchForUpdatesAsync()
+	{
+		if (!Updater.IsInstalled)
+		{
+			return;
+		}
+
+		UpdateVersion = Updater.ReadyVersion;
+
+		// Let the workspace load first; nothing about an update is urgent.
+		await Task.Delay(TimeSpan.FromSeconds(8));
+
+		while (UpdateVersion is null)
+		{
+			await CheckForUpdatesAsync(quiet: true);
+
+			if (UpdateVersion is null)
+			{
+				await Task.Delay(TimeSpan.FromHours(4));
+			}
+		}
+	}
+
+	private async Task CheckForUpdatesAsync(bool quiet)
+	{
+		if (mIsCheckingForUpdates)
+		{
+			return;
+		}
+
+		mIsCheckingForUpdates = true;
+
+		try
+		{
+			var version = await Task.Run(() => Updater.DownloadNewerAsync());
+
+			if (version is null)
+			{
+				if (!quiet)
+				{
+					Toast("success", "Loaf is up to date", $"This is version {Updater.Version}.");
+				}
+			}
+			else if (version != UpdateVersion)
+			{
+				UpdateVersion = version;
+				Toast("info", $"Loaf {version} is ready", "Restart from the status bar to use it, or it's put in place the next time Loaf opens.");
+			}
+		}
+		catch (Exception exception)
+		{
+			// Offline or a feed that can't be read: say so in the log, and only out loud when asked.
+			Log.Add(new LogLineViewModel(DateTime.Now, "error", "update", exception.Message, "resolve"));
+
+			if (!quiet)
+			{
+				Toast("error", "Couldn't check for updates", exception.Message);
+			}
+		}
+		finally
+		{
+			mIsCheckingForUpdates = false;
+		}
+	}
+
+	[RelayCommand]
+	private async Task CheckForUpdates()
+	{
+		if (!Updater.IsInstalled)
+		{
+			Toast("info", "This copy doesn't update itself", "Loaf installed from its setup does; this one runs from a build folder.");
+			return;
+		}
+
+		await CheckForUpdatesAsync(quiet: false);
+	}
+
+	[RelayCommand]
+	private void RestartToUpdate()
+	{
+		if (IsBusy)
+		{
+			Toast("warning", "Loaf is still working", "Restart once the current operation has finished.");
+			return;
+		}
+
+		try
+		{
+			if (Updater.ApplyAfterExit())
+			{
+				Host?.Quit();
+			}
+		}
+		catch (Exception exception)
+		{
+			Toast("error", "Couldn't start the update", exception.Message);
+		}
 	}
 
 	[RelayCommand]

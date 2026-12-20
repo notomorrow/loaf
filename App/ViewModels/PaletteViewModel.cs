@@ -74,6 +74,13 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 		Command(Main.IsDark ? "Switch to the light theme" : "Switch to the dark theme", "Brioche or Sourdough", Main.IsDark ? "\uE706" : "\uE708", () => Main.ToggleThemeCommand.Execute(null), "Ctrl Shift L");
 		Command("Toggle the activity log", "What each operation printed", "\uE81C", () => Main.ToggleLogCommand.Execute(null), "Ctrl `");
 
+		if (Main.HasUpdate)
+		{
+			Command($"Restart for Loaf {Main.UpdateVersion}", "It's downloaded; Loaf closes and opens again", "\uE777", () => Main.RestartToUpdateCommand.Execute(null));
+		}
+
+		Command("Check for updates", $"This is Loaf {Main.Updater.Version}", "\uE777", () => Main.CheckForUpdatesCommand.Execute(null));
+
 		foreach (var server in Main.Servers)
 		{
 			items.Add(new PaletteItem(server.Address, server.HasToken ? "Server" : "Server · not logged in", "\uE968", "Go to", () => Main.Select(server)));

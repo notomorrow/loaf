@@ -31,8 +31,11 @@ function Enter-VisualStudioShell
 	$vs = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 	if (-not $vs) { throw 'No Visual Studio with the C++ x64 tools was found.' }
 
+	# The developer shell can point VCPKG_ROOT at Visual Studio's own vcpkg; keep the one that was set.
+	$vcpkg = $env:VCPKG_ROOT
 	Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
 	Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
+	if ($vcpkg) { $env:VCPKG_ROOT = $vcpkg }
 }
 
 $preset = @{ Debug = 'windows-debug'; Development = 'windows-dev'; Shipping = 'windows-shipping' }[$Config]

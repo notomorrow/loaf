@@ -8,6 +8,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>preview</LangVersion>
     <AssemblyName>Loaf</AssemblyName>
+    <!-- Releases pass the tag's version in with -p:Version. -->
+    <Version>0.1.0</Version>
+    <!-- Where installed copies look for updates: a GitHub repository's releases, a URL or a folder. -->
+    <LoafUpdateFeed Condition="'$(LoafUpdateFeed)' == ''">https://github.com/notomorrow/loaf</LoafUpdateFeed>
     <RootNamespace>Loaf</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -25,7 +29,13 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.20" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.20" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <!-- Installs Loaf and updates it from the GitHub releases Scripts/Pack.ps1 makes. Keep vpk on the same version. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Avalonia.Diagnostics" Version="11.3.20" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="LoafUpdateFeed" Value="$(LoafUpdateFeed)" />
   </ItemGroup>
 
   <ItemGroup>

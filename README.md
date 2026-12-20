@@ -34,6 +34,40 @@ tree is built on.
 `-Config Debug|Development|Shipping` picks loafcore's build, `-Publish` makes a self-contained `Build/Publish/`, and
 `-Tools` also builds `crumb.exe` and `crumbd.exe` from the same sources.
 
+## Releases and updates
+
+[.github/workflows/build.yml](.github/workflows/build.yml) builds loafcore and the app on every push to `main` and
+every pull request, and keeps the installer on the run. Pushing a tag publishes a release:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The release has `Loaf-win-Setup.exe`, which installs Loaf for the current user (no administrator, no .NET needed),
+and the packages installed copies update from, including a small delta from the release before. An installed Loaf
+looks for a newer release a few seconds after it opens and every four hours, downloads it in the background, and
+offers **Restart for Loaf x.y.z** in the status bar. Left alone, the update is put in place the next time Loaf opens.
+The palette has **Check for updates**. A copy run from a build folder never updates itself.
+
+[Scripts/Pack.ps1](Scripts/Pack.ps1) is what the workflow runs, with [Velopack](https://velopack.io) doing the packing:
+`./Scripts/Pack.ps1 -Version 0.2.0` makes the same files in `Build/Releases`. Its help shows how to try an update
+against a local folder instead of GitHub.
+
+The workflow needs a few things set up once:
+
+- **Crumb.** CI checks out `notomorrow/crumb` at `CRUMB_REF` in the workflow, beside Loaf. Crumb is private, so give
+  the workflow a read-only deploy key: run `ssh-keygen -t ed25519 -f crumb-ci -C "Loaf CI"` with no passphrase, add
+  `crumb-ci.pub` to Crumb's deploy keys (Settings, Deploy keys, without write access), add the private `crumb-ci` to
+  this repository's Actions secrets as `CRUMB_DEPLOY_KEY`, then delete both files. Move `CRUMB_REF` forward when Loaf
+  needs newer Crumb.Client.
+- **Where updates come from.** Installed copies read the releases of `LoafUpdateFeed` in
+  [Loaf.csproj](App/Loaf.csproj), this repository. While it is private, GitHub only shows its releases to someone
+  signed in, so an installed Loaf needs a token that can read it in `LOAF_UPDATE_TOKEN`. `LOAF_UPDATE_FEED` points one
+  copy at another repository, a URL or a folder.
+- **Signing.** Releases aren't signed, so Windows SmartScreen warns on the first run of the setup. `vpk pack` takes
+  `--signParams` or `--azureTrustedSignFile` once there is a certificate.
+
 ## Try it
 
 ```powershell
@@ -71,5 +105,7 @@ change feed yet for pushing them sooner.
 | Ctrl B | Show or hide the file trees |
 | Ctrl Shift L | Light or dark theme |
 | Ctrl ` | Activity log |
+
+The palette also has **Check for updates**, and **Restart for Loaf x.y.z** once one is downloaded.
 
 Drop a workspace folder on the window to open it.

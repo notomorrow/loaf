@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -250,6 +251,22 @@ public sealed partial class MainWindow : Window, IUiHost
 		if (Application.Current is { } app)
 		{
 			app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+		}
+	}
+
+	public void Quit()
+	{
+		if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+		{
+			// TryShutdown raises ShutdownRequested, which stops loafcore before the process ends.
+			if (!desktop.TryShutdown())
+			{
+				desktop.Shutdown();
+			}
+		}
+		else
+		{
+			Close();
 		}
 	}
 }

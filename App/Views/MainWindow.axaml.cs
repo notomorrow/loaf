@@ -254,6 +254,13 @@ public sealed partial class MainWindow : Window, IUiHost
 		}
 	}
 
+	public void ShowInspectorWindow(WorkspaceViewModel workspace)
+	{
+		// Owned by this window, so it closes and minimises with it, and can still go to another screen.
+		var window = new InspectorWindow { DataContext = workspace };
+		window.Show(this);
+	}
+
 	public void Quit()
 	{
 		if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

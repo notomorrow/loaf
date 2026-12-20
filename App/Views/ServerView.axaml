@@ -10,11 +10,15 @@
     <StackPanel Margin="28,22,28,28" Spacing="18" MaxWidth="1100" HorizontalAlignment="Stretch">
 
       <!-- Header -->
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-        <Border Width="52" Height="52" CornerRadius="14" Background="{DynamicResource LoafAccentSoft}">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="16">
+        <Button Classes="ghost icon" Width="34" Height="34" VerticalAlignment="Center" Margin="-10,0,-8,0"
+                Command="{Binding Main.GoHomeCommand}" ToolTip.Tip="All workspaces (Alt+Home)">
+          <TextBlock Classes="icon" Text="&#xE72B;" FontSize="14" />
+        </Button>
+        <Border Grid.Column="1" Width="52" Height="52" CornerRadius="14" Background="{DynamicResource LoafAccentSoft}">
           <TextBlock Classes="icon k-accent" Text="&#xE968;" FontSize="22" />
         </Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
           <TextBlock Classes="h1" Text="{Binding Address}" />
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Ellipse Classes="dot" Classes.on="{Binding Node.IsConnected}" VerticalAlignment="Center" />
@@ -23,7 +27,7 @@
             <TextBlock Classes="caption faint" Text="{Binding Version}" />
           </StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <ProgressBar IsIndeterminate="True" Width="40" Height="3" MinWidth="0" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
           <Button Classes="subtle" Command="{Binding RefreshCommand}">
             <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" /></StackPanel>

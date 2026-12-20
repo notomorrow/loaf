@@ -40,6 +40,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		Files = new FilesViewModel(this);
 		Team = new TeamViewModel(this);
 		Depot = new DepotViewModel(this);
+		Preview = new PreviewViewModel(this);
 		mSignalTimer = new DispatcherTimer(sSignalQuiet, DispatcherPriority.Background, (_, _) => _ = FlushSignalsAsync());
 	}
 
@@ -55,6 +56,38 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	public FilesViewModel Files { get; }
 	public TeamViewModel Team { get; }
 	public DepotViewModel Depot { get; }
+
+	/// <summary>The right-hand panel's diff, for a file from Changes or History.</summary>
+	public DiffViewModel Diff { get; } = new();
+
+	/// <summary>The right-hand panel's whole-file preview, for a file from the Workspace or Depot tree.</summary>
+	public PreviewViewModel Preview { get; }
+
+	/// <summary>What the right-hand panel shows: diff or preview, or empty when it's closed and takes no room.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsInspectorOpen), nameof(IsInspectorDocked), nameof(ShowsDiff), nameof(ShowsPreview))]
+	public partial string Inspecting { get; set; } = "";
+
+	/// <summary>The panel is in a window of its own rather than beside the lists.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsInspectorDocked))]
+	public partial bool IsInspectorPoppedOut { get; set; }
+
+	public bool IsInspectorOpen => Inspecting.Length > 0;
+	public bool IsInspectorDocked => IsInspectorOpen && !IsInspectorPoppedOut;
+	public bool ShowsDiff => Inspecting == "diff";
+	public bool ShowsPreview => Inspecting == "preview";
+
+	/// <summary>Where the panel's file came from, said over it.</summary>
+	[ObservableProperty]
+	public partial string InspectorCaption { get; set; } = "";
+
+	[ObservableProperty]
+	public partial string InspectorIcon { get; set; } = "\uE8A5";
+
+	/// <summary>changes, history, workspace or depot, and the path shown, so a second click on it does nothing.</summary>
+	private string mInspectedFrom = "";
+	private string mInspectedKey = "";
 
 	[ObservableProperty]
 	public partial string Name { get; set; }
@@ -260,9 +293,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		{
 			var changed = await RefreshStatusAsync(quiet: true, local: true);
 
-			if (files && !changed && Changes.FocusedRow is FileRow focused)
+			// A status that changed refreshed the panel through the changes list; edits to the files alone do it here.
+			if (files && !changed)
 			{
-				_ = Changes.Diff.LoadLocalAsync(this, focused);
+				RefreshInspector();
 			}
 		}
 
@@ -553,6 +587,121 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
 	[RelayCommand]
 	private void ToggleFilePane() => IsFilePaneOpen = !IsFilePaneOpen;
+
+	/// <summary>A file from Changes, in the panel against its base, and selected in the file tree.</summary>
+	public void InspectLocal(FileRow file)
+	{
+		RevealInTree(file.Path);
+
+		if (ShowsDiff && mInspectedFrom == "changes" && mInspectedKey == file.Path)
+		{
+			return;
+		}
+
+		Show("diff", "changes", file.Path, "Changes · against its base revision", "\uE8F1");
+		_ = Diff.LoadLocalAsync(this, file);
+	}
+
+	/// <summary>A file from a submitted change, in the panel against the revision before it, and selected in the tree.</summary>
+	public void InspectRevision(FileRecordDto file)
+	{
+		RevealInTree(file.Path);
+		var key = $"{file.Path}@{file.Change}";
+
+		if (ShowsDiff && mInspectedFrom == "history" && mInspectedKey == key)
+		{
+			return;
+		}
+
+		Show("diff", "history", key, $"History · #{file.Change} against the revision before", "\uE81C");
+		_ = Diff.LoadRevisionAsync(this, file);
+	}
+
+	/// <summary>A whole file from a tree: as it is on disk from the workspace tree, at head from the depot tree.</summary>
+	public void PreviewFile(TreeRow row, bool depot, ulong size = 0)
+	{
+		if (row.IsFolder)
+		{
+			return;
+		}
+
+		var from = depot ? "depot" : "workspace";
+
+		if (ShowsPreview && mInspectedFrom == from && mInspectedKey == row.Path)
+		{
+			return;
+		}
+
+		Show("preview", from, row.Path, depot ? $"Depot · the newest revision in {Stream}" : "Workspace · the file on disk", depot ? "\uE968" : "\uE80F");
+		_ = Preview.LoadAsync(row.Path, depot, row.Kind, row.Label, size);
+	}
+
+	private void Show(string what, string from, string key, string caption, string icon)
+	{
+		mInspectedFrom = from;
+		mInspectedKey = key;
+		InspectorCaption = caption;
+		InspectorIcon = icon;
+		Inspecting = what;
+	}
+
+	[RelayCommand]
+	public void CloseInspector()
+	{
+		Inspecting = "";
+		mInspectedFrom = "";
+		mInspectedKey = "";
+		Diff.Clear();
+		Preview.Clear();
+	}
+
+	[RelayCommand]
+	private void PopOutInspector()
+	{
+		if (!IsInspectorPoppedOut)
+		{
+			IsInspectorPoppedOut = true;
+			Main.Host?.ShowInspectorWindow(this);
+		}
+	}
+
+	[RelayCommand]
+	private void DockInspector() => IsInspectorPoppedOut = false;
+
+	/// <summary>Selects a file in the file pane's tree, the depot's when that tab is up and the workspace's otherwise, and
+	/// scrolls to it, without previewing it.</summary>
+	public void RevealInTree(string path)
+	{
+		if (IsDepotTab)
+		{
+			Depot.Reveal(path);
+		}
+		else
+		{
+			Files.Reveal(path);
+		}
+	}
+
+	/// <summary>After a status refresh or edits on disk: the panel's diff of a local file follows the file, and a preview
+	/// of a file on disk reads it again if it changed.</summary>
+	public void RefreshInspector()
+	{
+		if (ShowsDiff && mInspectedFrom == "changes")
+		{
+			if (Changes.FindFile(mInspectedKey) is { } file)
+			{
+				_ = Diff.LoadLocalAsync(this, file);
+			}
+			else
+			{
+				Diff.ShowNote("Nothing about this file differs from the depot now.", "\uE73E");
+			}
+		}
+		else if (ShowsPreview && mInspectedFrom == "workspace")
+		{
+			_ = Preview.ReloadIfChangedAsync();
+		}
+	}
 
 	/// <summary>Runs an operation on files, says what it did, and refreshes.</summary>
 	public async Task RunFileOpAsync(string op, object args, string verb, bool refresh = true)

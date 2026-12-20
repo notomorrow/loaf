@@ -40,7 +40,6 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 	private int mDescribeRequest;
 
 	public WorkspaceViewModel Workspace { get; } = workspace;
-	public DiffViewModel Diff { get; } = new();
 
 	[ObservableProperty]
 	public partial IReadOnlyList<ChangeItem> Changes { get; set; } = [];
@@ -128,7 +127,6 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 		{
 			Detail = null;
 			DetailFiles = [];
-			Diff.Clear();
 			return;
 		}
 
@@ -145,7 +143,8 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 			DetailWhen = $"{Fmt.Full(detail.Change?.Time ?? 0)} · {detail.Change?.Workspace}";
 			DetailDescription = detail.Change?.Description.Trim() is { Length: > 0 } text ? text : "(no description)";
 			DetailFiles = [.. (detail.Files ?? []).Select(file => new ChangeFileItem(file))];
-			SelectedFile = (HasPathFilter ? DetailFiles.FirstOrDefault(file => file.Path == PathFilter) : null) ?? DetailFiles.FirstOrDefault();
+			// The file history was asked for opens in the panel; otherwise a file opens when it's picked.
+			SelectedFile = HasPathFilter ? DetailFiles.FirstOrDefault(file => file.Path == PathFilter) : null;
 		}
 		catch (CoreException exception)
 		{
@@ -158,13 +157,9 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 
 	partial void OnSelectedFileChanged(ChangeFileItem? value)
 	{
-		if (value is null)
+		if (value is not null)
 		{
-			Diff.Clear();
-		}
-		else
-		{
-			_ = Diff.LoadRevisionAsync(Workspace, value.File);
+			Workspace.InspectRevision(value.File);
 		}
 	}
 

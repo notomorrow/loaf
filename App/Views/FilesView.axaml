@@ -55,7 +55,7 @@
     <ProgressBar Grid.Row="2" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="10,0" />
 
     <ListBox Grid.Row="3" Name="Tree" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
-             SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Padding="4,2">
+             SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" Padding="4,2">
       <ListBox.ContextMenu>
         <ContextMenu>
           <MenuItem Header="Check out" Command="{Binding CheckoutCommand}" />

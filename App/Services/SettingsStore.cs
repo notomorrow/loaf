@@ -11,8 +11,14 @@ public sealed class LoafSettings
 	/// <summary>dark or light.</summary>
 	public string Theme { get; set; } = "dark";
 
-	/// <summary>The session key of the last selection, ws:root or server:address.</summary>
+	/// <summary>The session key of the last selection, ws:root or server:address, or home for the start screen.</summary>
 	public string? LastSelection { get; set; }
+
+	/// <summary>Whether the servers sidebar shows. The start screen lists the same, so it starts hidden.</summary>
+	public bool SidebarOpen { get; set; }
+
+	/// <summary>The width of the right-hand panel that shows a diff or a preview, as the splitter last left it.</summary>
+	public double InspectorWidth { get; set; } = 560;
 
 	public double Width { get; set; } = 1360;
 	public double Height { get; set; } = 860;

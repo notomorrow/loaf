@@ -73,6 +73,9 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 		Command("Open a workspace", "Add a workspace folder from this machine", "\uE8B7", () => Main.OpenWorkspaceCommand.Execute(null));
 		Command(Main.IsDark ? "Switch to the light theme" : "Switch to the dark theme", "Brioche or Sourdough", Main.IsDark ? "\uE706" : "\uE708", () => Main.ToggleThemeCommand.Execute(null), "Ctrl Shift L");
 		Command("Toggle the activity log", "What each operation printed", "\uE81C", () => Main.ToggleLogCommand.Execute(null), "Ctrl `");
+		Command("All workspaces", "The start screen", "\uE80F", () => Main.GoHomeCommand.Execute(null), "Alt Home");
+		Command(Main.IsSidebarOpen ? "Hide the servers sidebar" : "Show the servers sidebar", "Servers and workspaces down the left", "\uE700",
+			() => Main.ToggleSidebarCommand.Execute(null), "Ctrl Shift B");
 
 		if (Main.HasUpdate)
 		{
@@ -120,7 +123,11 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 					else
 					{
 						workspace.SelectTabCommand.Execute("workspace");
-						workspace.Files.Reveal(row.Path);
+
+						if (workspace.Files.Reveal(row.Path, clear_filter: true) is { } tree)
+						{
+							workspace.PreviewFile(tree, depot: false);
+						}
 					}
 				}));
 			}

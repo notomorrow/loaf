@@ -17,6 +17,9 @@ public interface IUiHost
 
 	/// <summary>Closes Loaf as its close button does.</summary>
 	void Quit();
+
+	/// <summary>Opens a workspace's right-hand panel in a window of its own.</summary>
+	void ShowInspectorWindow(WorkspaceViewModel workspace);
 }
 
 /// <summary>The window's state: the sidebar of servers and workspaces, the page, and everything that floats above it.</summary>
@@ -97,7 +100,47 @@ public sealed partial class MainViewModel : ViewModelBase
 	/// <summary>The workspace page shown now, or null.</summary>
 	public WorkspaceViewModel? CurrentWorkspace => Page as WorkspaceViewModel;
 
-	partial void OnPageChanged(PageViewModel? value) => OnPropertyChanged(nameof(CurrentWorkspace));
+	partial void OnPageChanged(PageViewModel? value)
+	{
+		OnPropertyChanged(nameof(CurrentWorkspace));
+		OnPropertyChanged(nameof(IsHome));
+	}
+
+	/// <summary>The start screen is showing: every server and workspace as cards.</summary>
+	public bool IsHome => Page is WelcomeViewModel;
+
+	/// <summary>The servers sidebar is showing. The start screen lists the same, so it can stay hidden.</summary>
+	[ObservableProperty]
+	public partial bool IsSidebarOpen { get; set; }
+
+	[RelayCommand]
+	private void ToggleSidebar()
+	{
+		IsSidebarOpen = !IsSidebarOpen;
+		Settings.Current.SidebarOpen = IsSidebarOpen;
+		Settings.Save();
+	}
+
+	/// <summary>Back to the start screen.</summary>
+	[RelayCommand]
+	public void GoHome()
+	{
+		foreach (var candidate in AllNodes())
+		{
+			switch (candidate)
+			{
+				case ServerNode server: server.IsSelectedNode = false; break;
+				case WorkspaceNode workspace: workspace.IsSelectedNode = false; break;
+			}
+		}
+
+		SelectedNode = null;
+		Page = mWelcome;
+		Settings.Current.LastSelection = kHomeKey;
+		Settings.Save();
+	}
+
+	private const string kHomeKey = "home";
 
 	public async Task InitializeAsync()
 	{
@@ -116,6 +159,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
 		var settings = Settings.Load();
 		IsDark = settings.Theme != "light";
+		IsSidebarOpen = settings.SidebarOpen;
 		Host?.ApplyTheme(IsDark);
 		_ = WatchForUpdatesAsync();
 
@@ -127,6 +171,12 @@ public sealed partial class MainViewModel : ViewModelBase
 		await LoadSidebarAsync();
 
 		var last = settings.LastSelection;
+
+		if (last == kHomeKey)
+		{
+			return;
+		}
+
 		var node = AllNodes().FirstOrDefault(candidate => KeyOf(candidate) == last)
 			?? (object?)Servers.SelectMany(server => server.Workspaces).FirstOrDefault(workspace => workspace.IsValid)
 			?? Servers.FirstOrDefault();

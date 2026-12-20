@@ -9,7 +9,7 @@
     <LangVersion>preview</LangVersion>
     <AssemblyName>Loaf</AssemblyName>
     <!-- Releases pass the tag's version in with -p:Version. -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <!-- Where installed copies look for updates: a GitHub repository's releases, a URL or a folder. -->
     <LoafUpdateFeed Condition="'$(LoafUpdateFeed)' == ''">https://github.com/notomorrow/loaf</LoafUpdateFeed>
     <RootNamespace>Loaf</RootNamespace>
@@ -29,6 +29,9 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.20" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.20" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <!-- The file preview's code view: line numbers, virtualised scrolling and TextMate highlighting. -->
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="11.4.1" />
+    <PackageReference Include="TextMateSharp.Grammars" Version="2.0.2" />
     <!-- Installs Loaf and updates it from the GitHub releases Scripts/Pack.ps1 makes. Keep vpk on the same version. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Avalonia.Diagnostics" Version="11.3.20" Condition="'$(Configuration)' == 'Debug'" />
@@ -40,6 +43,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Condition="Exists('Assets')" />
+    <!-- Loaf's own TextMate grammars, which the file preview loads from beside the app. -->
+    <None Include="Grammars\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(LoafCorePath)" Link="loafcore.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(LoafCorePath)')" />
   </ItemGroup>
 

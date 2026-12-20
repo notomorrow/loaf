@@ -116,6 +116,7 @@
                                ChromeLow="#F4ECE2" ChromeMedium="#EFE5D9" ListLow="#F4ECE2" ListMedium="#E9DDCF" />
       </FluentTheme.Palettes>
     </FluentTheme>
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="avares://Loaf/Styles/Loaf.axaml" />
     <StyleInclude Source="avares://Loaf/Styles/Kinds.axaml" />
   </Application.Styles>

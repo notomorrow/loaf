@@ -1,0 +1,21 @@
+{
+	"name": "cdf",
+	"displayName": "CDF",
+	"description": "Crumb Data Format, as Crumb's own lexer reads it: blocks, keys, strings, numbers, #include and comments.",
+	"contributes": {
+		"languages": [
+			{
+				"id": "cdf",
+				"extensions": [ ".cdf" ],
+				"aliases": [ "CDF" ]
+			}
+		],
+		"grammars": [
+			{
+				"language": "cdf",
+				"scopeName": "source.cdf",
+				"path": "./cdf.tmLanguage.json"
+			}
+		]
+	}
+}

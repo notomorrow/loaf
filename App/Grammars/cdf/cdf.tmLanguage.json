@@ -1,0 +1,52 @@
+{
+	"name": "CDF",
+	"scopeName": "source.cdf",
+	"fileTypes": [ "cdf" ],
+	"patterns": [
+		{ "include": "#comments" },
+		{
+			"match": "^\\s*(#[A-Za-z]+)\\b(.*)$",
+			"captures": {
+				"1": { "name": "keyword.control.directive.cdf" },
+				"2": { "name": "string.unquoted.cdf" }
+			}
+		},
+		{ "include": "#strings" },
+		{ "name": "constant.language.cdf", "match": "\\b(true|false|null)\\b" },
+		{ "name": "constant.numeric.cdf", "match": "(?<![A-Za-z_])-?(0[xX][0-9A-Fa-f]+|\\d+\\.?\\d*([eE][+-]?\\d+)?|\\.\\d+)\\b" },
+		{
+			"match": "\\b([A-Za-z_][A-Za-z0-9_.]*)\\s*(?=\\{)",
+			"captures": { "1": { "name": "entity.name.type.cdf" } }
+		},
+		{
+			"match": "\\b([A-Za-z_][A-Za-z0-9_.]*)\\s*(?==)",
+			"captures": { "1": { "name": "variable.other.property.cdf" } }
+		},
+		{ "name": "keyword.operator.cdf", "match": "[=|]" },
+		{ "name": "punctuation.separator.cdf", "match": "[,;:]" }
+	],
+	"repository": {
+		"comments": {
+			"patterns": [
+				{ "name": "comment.line.double-slash.cdf", "match": "//.*$" },
+				{ "name": "comment.block.cdf", "begin": "/\\*", "end": "\\*/" }
+			]
+		},
+		"strings": {
+			"patterns": [
+				{
+					"name": "string.quoted.double.cdf",
+					"begin": "\"",
+					"end": "\"",
+					"patterns": [ { "name": "constant.character.escape.cdf", "match": "\\\\." } ]
+				},
+				{
+					"name": "string.quoted.single.cdf",
+					"begin": "'",
+					"end": "'",
+					"patterns": [ { "name": "constant.character.escape.cdf", "match": "\\\\." } ]
+				}
+			]
+		}
+	}
+}

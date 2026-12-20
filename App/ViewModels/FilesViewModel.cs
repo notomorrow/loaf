@@ -22,6 +22,9 @@ public sealed class TreeRow
 
 	/// <summary>Who else has the file opened, for the depot tree.</summary>
 	public string Owner { get; init; } = "";
+
+	/// <summary>The size at head, for the depot tree, or 0.</summary>
+	public ulong Size { get; init; }
 	public bool HasOwner => Owner.Length > 0;
 
 	public Avalonia.Thickness Indent => new(Depth * 14, 0, 0, 0);
@@ -72,6 +75,10 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 
 	public IReadOnlyList<FileRow> AllFiles => mAllFiles;
 
+	/// <summary>True while the tree changes its own selection, on a refresh or a reveal, which isn't someone picking a
+	/// file to look at.</summary>
+	public bool IsSelecting { get; private set; }
+
 	/// <summary>Marked when something changed while the tab was hidden, so it reloads when shown.</summary>
 	public bool IsStale { get; set; }
 
@@ -92,6 +99,7 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 				Summary = $"{files.Count:N0} files · {changed:N0} changed";
 				IsLoaded = true;
 				Rebuild();
+				RevealPending();
 			}, "Couldn't list the workspace's files");
 		}
 		finally
@@ -150,15 +158,24 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	private void Rebuild()
 	{
 		var selected = SelectedRows.OfType<TreeRow>().Select(row => row.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		RebuildRows();
-		SelectedRows.Clear();
+		IsSelecting = true;
 
-		if (selected.Count > 0)
+		try
 		{
-			foreach (var row in Rows.Where(row => selected.Contains(row.Path)))
+			RebuildRows();
+			SelectedRows.Clear();
+
+			if (selected.Count > 0)
 			{
-				SelectedRows.Add(row);
+				foreach (var row in Rows.Where(row => selected.Contains(row.Path)))
+				{
+					SelectedRows.Add(row);
+				}
 			}
+		}
+		finally
+		{
+			IsSelecting = false;
 		}
 	}
 
@@ -366,23 +383,72 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		}
 	}
 
-	/// <summary>Shows one file in the tree, expanding the folders above it and selecting it.</summary>
-	public void Reveal(string path)
-	{
-		Filter = "";
-		var parts = path.Split('/');
+	private string? mPendingReveal;
 
-		for (var index = 1; index < parts.Length; index++)
+	/// <summary>Raised when Reveal selected a row, so the view scrolls to it.</summary>
+	public event Action<TreeRow>? Revealed;
+
+	/// <summary>
+	/// Selects one file in the tree, opening the folders above it, and scrolls to it. A filter the user typed stays
+	/// unless clear_filter says otherwise, so the file may not be there to select; a tree that hasn't loaded yet does
+	/// this when it has. Returns the row, or null.
+	/// </summary>
+	public TreeRow? Reveal(string path, bool clear_filter = false)
+	{
+		if (!IsLoaded)
 		{
-			mExpanded.Add(string.Join('/', parts, 0, index));
+			mPendingReveal = path;
+			return null;
 		}
 
-		Rebuild();
-		SelectedRows.Clear();
-
-		if (Rows.FirstOrDefault(row => row.Path == path) is { } found)
+		if (clear_filter)
 		{
-			SelectedRows.Add(found);
+			Filter = "";
+		}
+
+		if (Filter.Trim().Length == 0)
+		{
+			var parts = path.Split('/');
+
+			for (var index = 1; index < parts.Length; index++)
+			{
+				mExpanded.Add(string.Join('/', parts, 0, index));
+			}
+		}
+
+		TreeRow? found;
+		IsSelecting = true;
+
+		try
+		{
+			RebuildRows();
+			SelectedRows.Clear();
+			found = Rows.FirstOrDefault(row => !row.IsFolder && string.Equals(row.Path, path, StringComparison.OrdinalIgnoreCase));
+
+			if (found is not null)
+			{
+				SelectedRows.Add(found);
+			}
+		}
+		finally
+		{
+			IsSelecting = false;
+		}
+
+		if (found is not null)
+		{
+			Revealed?.Invoke(found);
+		}
+
+		return found;
+	}
+
+	private void RevealPending()
+	{
+		if (mPendingReveal is { } path)
+		{
+			mPendingReveal = null;
+			Reveal(path);
 		}
 	}
 }

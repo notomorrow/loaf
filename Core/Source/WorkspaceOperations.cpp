@@ -4,6 +4,7 @@
 
 #include <Core/Containers/HashMap.hpp>
 #include <Core/Format.hpp>
+#include <Core/IO/File.hpp>
 #include <Crumb/Client/AddFiles.hpp>
 #include <Crumb/Client/CheckoutFiles.hpp>
 #include <Crumb/Client/DeleteFiles.hpp>
@@ -311,18 +312,33 @@ ClientResult<JSONValue> DiffWorkspaceFile(OperationContext& context)
 	return JSONValue(std::move(data));
 }
 
-/// One revision's content, as text when it is a Text file, up to kMaxTextBytes.
+/// One revision's content: as text when it is a Text file, up to kMaxTextBytes, or every byte of it written to the
+/// local file "to" names, which is how a preview gets an image or a model. "change" names the revision; without it,
+/// "head" reads the stream's newest and otherwise the workspace's #have.
 ClientResult<JSONValue> PrintWorkspaceFile(OperationContext& context)
 {
 	Workspace& workspace = GetWorkspace(context);
 	const String path = context.Arg("path").ToString();
 	const uint64 change = context.Arg("change").ToUInt64(0);
-	const String spec = change > 0 ? Format("{}@{}", path, change) : Format("{}#have", path);
+	const bool head = context.Arg("head").ToBool(false);
+	const String to = context.Arg("to").ToString();
+	const String spec = change > 0 ? Format("{}@{}", path, change) : Format("{}#{}", path, head ? "head" : "have");
 
 	String text;
 	uint64 total = 0;
+	File output;
 	const auto sink = [&](ConstByteView bytes) -> Result<> {
 		total += bytes.Size();
+
+		if (!to.IsEmpty())
+		{
+			if (!output.IsFileOpen())
+			{
+				CR_TRY(output.Open(to.View(), File::EModType::Write, File::EDataType::Binary));
+			}
+
+			return output.WriteRaw(bytes.Data(), bytes.Size());
+		}
 
 		if (text.Size() + bytes.Size() <= kMaxTextBytes)
 		{
@@ -338,17 +354,35 @@ ClientResult<JSONValue> PrintWorkspaceFile(OperationContext& context)
 			text.Clear();
 			total = 0;
 
+			// A second try writes the file from its start again.
+			if (output.IsFileOpen())
+			{
+				static_cast<void>(output.Close());
+			}
+
 			return PrintFile(&workspace, connection, spec.View(), StringView(), nullptr, sink);
 		}));
+
+	if (!to.IsEmpty())
+	{
+		// An empty revision never reached the sink, but the caller still expects the file.
+		if (!output.IsFileOpen())
+		{
+			CR_TRY(output.Open(to.View(), File::EModType::Write, File::EDataType::Binary));
+		}
+
+		CR_TRY(output.Close());
+	}
 
 	const bool is_text = printed.File.Type.Base == EFileTypeBase::Text;
 
 	JSONObject data;
 	data.Set("file", FileRecordToJson(printed.File));
-	data.Set("text", JSONValue(is_text ? std::move(text) : String()));
+	data.Set("text", JSONValue(is_text && to.IsEmpty() ? std::move(text) : String()));
 	data.Set("binary", JSONValue(!is_text));
 	data.Set("size", JSONValue(total));
-	data.Set("truncated", JSONValue(is_text && total > kMaxTextBytes));
+	data.Set("truncated", JSONValue(is_text && to.IsEmpty() && total > kMaxTextBytes));
+	data.Set("saved", JSONValue(to.IsEmpty() ? String() : to));
 
 	return JSONValue(std::move(data));
 }

@@ -6,7 +6,13 @@
              x:Class="Loaf.Views.HistoryView"
              x:DataType="vm:HistoryViewModel">
 
-  <Grid ColumnDefinitions="360,Auto,*">
+  <!-- The changes and the one picked share the room, so neither is crushed when the panel takes some. -->
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="2*" MinWidth="240" />
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="3*" MinWidth="260" />
+    </Grid.ColumnDefinitions>
 
     <Grid RowDefinitions="Auto,Auto,*">
       <StackPanel Margin="16,12,16,6" Spacing="8">
@@ -47,10 +53,10 @@
     <GridSplitter Grid.Column="1" Width="1" Background="{DynamicResource LoafBorder}" ResizeDirection="Columns" />
 
     <Panel Grid.Column="2">
-      <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasDetail}">
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasDetail}">
         <StackPanel Margin="22,16,22,10" Spacing="10">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="12" ClipToBounds="True">
               <TextBlock Classes="h1 k-accent" Text="{Binding Selected.NumberText, FallbackValue=''}" />
               <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Selected.Avatar, FallbackValue={x:Null}}" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Selected.Initials, FallbackValue=''}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -74,8 +80,8 @@
           </ScrollViewer>
         </StackPanel>
 
-        <Border Grid.Row="1" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" MaxHeight="210">
-          <ListBox Classes="rows" ItemsSource="{Binding DetailFiles}" SelectedItem="{Binding SelectedFile}">
+        <Border Grid.Row="1" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+          <ListBox Classes="rows" ItemsSource="{Binding DetailFiles}" SelectedItem="{Binding SelectedFile}" Tapped="OnFilesTapped">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:ChangeFileItem">
                 <Grid ColumnDefinitions="68,*,Auto" Height="30">
@@ -89,10 +95,6 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-        </Border>
-
-        <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
-          <v:DiffView DataContext="{Binding Diff}" />
         </Border>
       </Grid>
 

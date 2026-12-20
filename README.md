@@ -2,9 +2,9 @@
 
 A desktop front end for [Crumb](../crumb): your workspaces, what is opened in each, the stream's history, and who
 holds which lock. It is laid out as P4V is: the file trees on the left, a Workspace tab for the files on this machine
-and a Depot tab for the stream as the server has it, and Changes, History and Team on the right. It is fast, it is warm
-to look at, and it follows changes made outside it the moment they land, so a person or an agent running `crumb` in a
-terminal shows up live.
+and a Depot tab for the stream as the server has it, and Changes, History and Team in the middle. A panel on the right
+shows the file you pick, and takes no room until you do. It is fast, it is warm to look at, and it follows changes
+made outside it the moment they land, so a person or an agent running `crumb` in a terminal shows up live.
 
 ```
  Loaf (C#, Avalonia 11, .NET 10)                     loafcore.dll (C++23)               crumbd
@@ -80,6 +80,21 @@ work in progress: an edit, an add, a lock in a numbered change, a hijacked file 
 `Build/Demo` and uses its own `CRUMB_CONFIG_FOLDER`, so your real Crumb credentials are never touched. `-Reset`
 starts over.
 
+## Looking at files
+
+- **A file in Changes or History** opens its diff in the right-hand panel, and is selected in the file tree on the
+  left, so you can see where it lives.
+- **A file in the Workspace or Depot tree** opens whole: the Workspace tree shows it as it is on disk, the Depot tree
+  as the stream's newest revision. Code and text are coloured by their language (TextMate grammars, with CDF's own in
+  `App/Grammars`); PNG, JPEG, BMP, GIF, WebP and TGA show as pictures; glTF models list their meshes, triangles,
+  materials and animations, with the textures packed inside; WAV files draw their waveform; Ogg, FLAC, DDS and
+  Photoshop files say what they hold; anything else shows as hex.
+- The panel resizes from its edge, closes with Esc or its ✕, and pops out into a window of its own for a second
+  screen. **Open** hands the file to its app; a depot revision goes as a copy under your temp folder.
+
+The servers sidebar is hidden to give the lists the room. The back arrow beside a workspace's name, or Alt+Home, goes
+to the start screen, which lists every server and its workspaces; Ctrl+Shift+B brings the sidebar back.
+
 ## Live updates
 
 Loaf watches every workspace it knows. Every crumb command that changes local state writes `.crumb/State.db`, and the
@@ -103,6 +118,9 @@ change feed yet for pushing them sooner.
 | Ctrl 1, 2, 3 | Changes, History, Team |
 | Ctrl 4, 5 | The Workspace tree, the Depot tree |
 | Ctrl B | Show or hide the file trees |
+| Esc | Close the right-hand panel |
+| Alt Home | All workspaces, the start screen |
+| Ctrl Shift B | Show or hide the servers sidebar |
 | Ctrl Shift L | Light or dark theme |
 | Ctrl ` | Activity log |
 

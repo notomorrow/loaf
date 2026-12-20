@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             x:Class="Loaf.Views.InspectorView"
+             x:DataType="vm:WorkspaceViewModel">
+
+  <!-- The right-hand panel: a diff from Changes or History, or a whole file from a tree -->
+  <Grid RowDefinitions="Auto,*">
+    <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,1" Padding="14,0,6,0" MinHeight="41">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <TextBlock Classes="icon faint" Text="{Binding InspectorIcon}" FontSize="12" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="caption muted" Text="{Binding InspectorCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button Classes="ghost icon" Width="28" Height="28" Command="{Binding PopOutInspectorCommand}" IsVisible="{Binding !IsInspectorPoppedOut}"
+                  ToolTip.Tip="Open in its own window">
+            <TextBlock Classes="icon" Text="&#xE8A7;" FontSize="11" />
+          </Button>
+          <Button Classes="ghost icon" Width="28" Height="28" Command="{Binding DockInspectorCommand}" IsVisible="{Binding IsInspectorPoppedOut}"
+                  ToolTip.Tip="Put it back beside the lists">
+            <TextBlock Classes="icon" Text="&#xE73F;" FontSize="11" />
+          </Button>
+          <Button Classes="ghost icon" Width="28" Height="28" Command="{Binding CloseInspectorCommand}" IsVisible="{Binding IsInspectorOpen}"
+                  ToolTip.Tip="Close (Esc)">
+            <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="1">
+      <v:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ShowsDiff}" />
+      <v:PreviewView DataContext="{Binding Preview}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ShowsPreview}" />
+
+      <StackPanel IsVisible="{Binding !IsInspectorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Margin="32" MaxWidth="360">
+        <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
+          <TextBlock Classes="icon muted" Text="&#xE8A5;" FontSize="22" />
+        </Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
+                   Text="Pick a file in Changes or History to see its diff here, or one in a file tree to see all of it." />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

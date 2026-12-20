@@ -102,12 +102,13 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	public ChangesViewModel(WorkspaceViewModel workspace)
 	{
 		Workspace = workspace;
-		Diff = new DiffViewModel();
 		SelectedRows.CollectionChanged += (_, _) => OnSelectionChanged();
 	}
 
+	/// <summary>True while a refresh puts the selection back, which shouldn't count as picking a file.</summary>
+	private bool mbRebuilding;
+
 	public WorkspaceViewModel Workspace { get; }
-	public DiffViewModel Diff { get; }
 	public ObservableCollection<object> Rows { get; } = [];
 	public ObservableCollection<object> SelectedRows { get; } = [];
 	public ObservableCollection<ChangeTarget> Targets { get; } = [];
@@ -148,6 +149,10 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	[ObservableProperty]
 	public partial bool HasLocalSelection { get; set; }
 
+	/// <summary>The selection has new files, the only ones Add takes: hijacked and missing files open by reconciling.</summary>
+	[ObservableProperty]
+	public partial bool HasUntrackedSelection { get; set; }
+
 	[ObservableProperty]
 	public partial bool HasResolveSelection { get; set; }
 
@@ -174,6 +179,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		var files = SelectedFiles().ToList();
 		HasOpenedSelection = files.Any(file => file.IsOpened);
 		HasLocalSelection = files.Any(file => !file.IsOpened);
+		HasUntrackedSelection = files.Any(file => file.State == "untracked");
 		HasResolveSelection = files.Any(file => file.NeedsResolve);
 		SelectionSummary = files.Count switch
 		{
@@ -187,15 +193,13 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	{
 		OnSelectionChanged();
 
-		if (value is FileRow file)
+		if (value is FileRow file && !mbRebuilding)
 		{
-			_ = Diff.LoadLocalAsync(Workspace, file);
-		}
-		else if (value is GroupRow group)
-		{
-			Diff.ShowGroup(group);
+			Workspace.InspectLocal(file);
 		}
 	}
+
+	public FileRow? FindFile(string path) => Rows.OfType<FileRow>().FirstOrDefault(row => row.Path == path);
 
 	partial void OnSubmitTargetChanged(ChangeTarget? oldValue, ChangeTarget? newValue)
 	{
@@ -290,33 +294,30 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		IsEmpty = mFiles.Count == 0;
 		UpdateSubmitCount();
 
-		SelectedRows.Clear();
+		mbRebuilding = true;
 
-		foreach (var row in Rows.OfType<FileRow>().Where(file => selected.Contains(file.Path)))
+		try
 		{
-			SelectedRows.Add(row);
+			SelectedRows.Clear();
+
+			foreach (var row in Rows.OfType<FileRow>().Where(file => selected.Contains(file.Path)))
+			{
+				SelectedRows.Add(row);
+			}
+
+			FocusedRow = Rows.FirstOrDefault(row => row switch
+			{
+				FileRow file => "f:" + file.Path == focused,
+				GroupRow group => "g:" + group.Key == focused,
+				_ => false,
+			});
+		}
+		finally
+		{
+			mbRebuilding = false;
 		}
 
-		var refocus = Rows.FirstOrDefault(row => row switch
-		{
-			FileRow file => "f:" + file.Path == focused,
-			GroupRow group => "g:" + group.Key == focused,
-			_ => false,
-		});
-
-		if (refocus is not null && !ReferenceEquals(refocus, FocusedRow))
-		{
-			FocusedRow = refocus;
-		}
-		else if (refocus is FileRow file)
-		{
-			_ = Diff.LoadLocalAsync(Workspace, file);
-		}
-		else if (refocus is null)
-		{
-			FocusedRow = null;
-			Diff.Clear();
-		}
+		Workspace.RefreshInspector();
 	}
 
 	private void AddGroup(List<object> rows, GroupRow group, List<FileStatusDto> files, string subtitle)

@@ -115,6 +115,27 @@
     <Setter Property="RenderTransform" Value="scale(0.985)" />
   </Style>
 
+  <!-- Start screen cards -->
+  <Style Selector="Button.tile">
+    <Setter Property="Background" Value="{DynamicResource LoafCard}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LoafBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource LoafCardRadius}" />
+    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Foreground" Value="{DynamicResource LoafText}" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LoafHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LoafAccent}" />
+    <Setter Property="Foreground" Value="{DynamicResource LoafText}" />
+  </Style>
+  <Style Selector="Button.tile:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.99)" />
+  </Style>
+
   <Style Selector="Ellipse.dot">
     <Setter Property="Width" Value="7" />
     <Setter Property="Height" Value="7" />

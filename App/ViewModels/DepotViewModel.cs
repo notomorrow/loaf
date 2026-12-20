@@ -58,6 +58,10 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 
 	public bool IsStale { get; set; }
 
+	/// <summary>True while the tree changes its own selection, on a refresh or a reveal, which isn't someone picking a
+	/// file to look at.</summary>
+	public bool IsSelecting { get; private set; }
+
 	public async Task LoadAsync(bool quiet = false)
 	{
 		IsLoading = !quiet;
@@ -80,6 +84,12 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 					(behind > 0 ? $" · {behind:N0} behind" : "") + (missing > 0 ? $" · {missing:N0} not here" : "");
 				IsLoaded = true;
 				Rebuild();
+
+				if (mPendingReveal is { } path)
+				{
+					mPendingReveal = null;
+					Reveal(path);
+				}
 			}, "Couldn't list the depot");
 		}
 		finally
@@ -165,12 +175,22 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 			AddFolder(rows, mRoot, 0);
 		}
 
-		Rows = rows;
-		SelectedRows.Clear();
+		var was_selecting = IsSelecting;
+		IsSelecting = true;
 
-		foreach (var row in rows.Where(row => selected.Contains(row.Path)))
+		try
 		{
-			SelectedRows.Add(row);
+			Rows = rows;
+			SelectedRows.Clear();
+
+			foreach (var row in rows.Where(row => selected.Contains(row.Path)))
+			{
+				SelectedRows.Add(row);
+			}
+		}
+		finally
+		{
+			IsSelecting = was_selecting;
 		}
 	}
 
@@ -220,7 +240,60 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		Detail = file.IsBehind ? $"@{file.Dto.Have} → @{file.Dto.Change}" : $"@{file.Dto.Change} · {Fmt.Bytes(file.Dto.Size)}",
 		IsLocked = file.LockedByOther,
 		Owner = file.Owner,
+		Size = file.Dto.Size,
 	};
+
+	private string? mPendingReveal;
+
+	/// <summary>Raised when Reveal selected a row, so the view scrolls to it.</summary>
+	public event Action<TreeRow>? Revealed;
+
+	/// <summary>Selects one file in the tree, opening the folders above it, and scrolls to it. A filter the user typed
+	/// stays; a tree that hasn't loaded yet does this when it has.</summary>
+	public TreeRow? Reveal(string path)
+	{
+		if (!IsLoaded)
+		{
+			mPendingReveal = path;
+			return null;
+		}
+
+		if (Filter.Trim().Length == 0)
+		{
+			var parts = path.Split('/');
+
+			for (var index = 1; index < parts.Length; index++)
+			{
+				mExpanded.Add(string.Join('/', parts, 0, index));
+			}
+		}
+
+		TreeRow? found;
+		IsSelecting = true;
+
+		try
+		{
+			SelectedRows.Clear();
+			Rebuild();
+			found = Rows.FirstOrDefault(row => !row.IsFolder && string.Equals(row.Path, path, StringComparison.OrdinalIgnoreCase));
+
+			if (found is not null)
+			{
+				SelectedRows.Add(found);
+			}
+		}
+		finally
+		{
+			IsSelecting = false;
+		}
+
+		if (found is not null)
+		{
+			Revealed?.Invoke(found);
+		}
+
+		return found;
+	}
 
 	[RelayCommand]
 	private void Toggle(TreeRow row)

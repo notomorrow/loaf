@@ -2,11 +2,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Loaf.ViewModels"
              xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
              x:Class="Loaf.Views.WelcomeView"
              x:DataType="vm:WelcomeViewModel">
 
-  <Grid>
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="520">
+  <Panel>
+    <!-- First run: nothing to list yet -->
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="520" IsVisible="{Binding Main.HasNoServers}">
       <v:LoafLogo Width="96" Height="96" HorizontalAlignment="Center" />
       <TextBlock Classes="h1" FontSize="30" HorizontalAlignment="Center" Text="Welcome to Loaf" />
       <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" LineHeight="21"
@@ -41,5 +43,95 @@
         </StackPanel>
       </Border>
     </StackPanel>
-  </Grid>
+
+    <!-- The start screen: every server, and its workspaces as cards -->
+    <ScrollViewer IsVisible="{Binding !Main.HasNoServers}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="40,32,40,40" Spacing="26" MaxWidth="1280">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+          <v:LoafLogo Width="44" Height="44" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Classes="h1" Text="Your workspaces" />
+            <TextBlock Classes="muted" Text="Pick one to open it. Ctrl K finds anything, and Alt+Home comes back here." />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="subtle" Command="{Binding Main.OpenWorkspaceCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="icon" Text="&#xE838;" FontSize="13" />
+                <TextBlock Text="Open a workspace" />
+              </StackPanel>
+            </Button>
+            <Button Classes="subtle" Command="{Binding Main.ConnectCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="icon" Text="&#xE968;" FontSize="13" />
+                <TextBlock Text="Connect to a server" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding Main.Servers}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="26" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:ServerNode">
+              <StackPanel Spacing="12">
+                <Button Classes="side" HorizontalAlignment="Left" Padding="6,4"
+                        Command="{Binding $parent[UserControl].((vm:WelcomeViewModel)DataContext).Main.SelectCommand}" CommandParameter="{Binding}"
+                        ToolTip.Tip="The server: its depots, streams, people and every workspace">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource LoafHover}">
+                      <TextBlock Classes="icon muted" Text="&#xE968;" FontSize="13" />
+                    </Border>
+                    <TextBlock Classes="h3" Text="{Binding Address}" VerticalAlignment="Center" />
+                    <TextBlock Classes="muted" Text="{Binding User}" VerticalAlignment="Center" IsVisible="{Binding User, Converter={x:Static s:IsSetConverter.Instance}}" />
+                    <Ellipse Classes="dot" Classes.on="{Binding IsConnected}" VerticalAlignment="Center" />
+                    <TextBlock Classes="icon faint" Text="&#xE76C;" FontSize="9" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <ItemsControl ItemsSource="{Binding Workspaces}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:WorkspaceNode">
+                      <Button Classes="tile" Width="300" Height="112" Margin="0,0,14,14"
+                              Opacity="{Binding IsValid, Converter={x:Static v:Converters.ValidOpacity}}"
+                              Command="{Binding $parent[UserControl].((vm:WelcomeViewModel)DataContext).Main.SelectCommand}" CommandParameter="{Binding}"
+                              ToolTip.Tip="{Binding Root}">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <Border Width="30" Height="30" CornerRadius="9" Background="{DynamicResource LoafAccentSoft}">
+                              <TextBlock Classes="icon k-accent" Text="&#xE80F;" FontSize="14" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Classes="h3" Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="2" Classes="chip" VerticalAlignment="Center" Background="{DynamicResource LoafAccentSoft}"
+                                    IsVisible="{Binding OpenedCount, Converter={x:Static s:IsSetConverter.Instance}}" ToolTip.Tip="Files opened">
+                              <TextBlock Classes="caption" Text="{Binding OpenedCount}" Foreground="{DynamicResource LoafAccent}" FontWeight="SemiBold" />
+                            </Border>
+                          </Grid>
+                          <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsValid}">
+                              <TextBlock Classes="icon faint" Text="&#xE8AB;" FontSize="11" />
+                              <TextBlock Classes="caption muted" Text="{Binding Stream}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <TextBlock Classes="caption k-error" Text="{Binding Problem}" TextWrapping="Wrap" MaxLines="2" IsVisible="{Binding !IsValid}" />
+                          </StackPanel>
+                          <TextBlock Grid.Row="2" Classes="caption faint" Text="{Binding Root}" TextTrimming="LeadingCharacterEllipsis" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Classes="muted" Margin="6,0" IsVisible="{Binding !Workspaces.Count}"
+                           Text="No workspaces on this machine for this server yet. Open the server to make one." />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
 </UserControl>

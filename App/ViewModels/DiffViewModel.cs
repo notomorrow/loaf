@@ -75,6 +75,9 @@ public sealed partial class DiffViewModel : ViewModelBase
 		Message = "Select a file to see what changed.";
 	}
 
+	/// <summary>Keeps the file's name up and says something in place of its diff.</summary>
+	public void ShowNote(string message, string icon) => ShowText(++mRequest, message, icon);
+
 	public void ShowGroup(GroupRow group)
 	{
 		Clear();

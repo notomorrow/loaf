@@ -46,7 +46,7 @@
 
     <!-- The start screen: every server, and its workspaces as cards -->
     <ScrollViewer IsVisible="{Binding !Main.HasNoServers}" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="40,32,40,40" Spacing="26" MaxWidth="1280">
+      <StackPanel Margin="20,16,20,20" Spacing="16" MaxWidth="1280">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
           <v:LoafLogo Width="44" Height="44" />
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -71,7 +71,7 @@
 
         <ItemsControl ItemsSource="{Binding Main.Servers}">
           <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Spacing="26" /></ItemsPanelTemplate>
+            <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:ServerNode">

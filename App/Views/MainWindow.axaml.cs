@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Loaf.ViewModels;
 
 namespace Loaf.Views;
@@ -17,7 +18,6 @@ public sealed partial class MainWindow : Window, IUiHost
 	public MainWindow()
 	{
 		InitializeComponent();
-		Icon = new WindowIcon(LoafLogo.Render(64));
 		AddHandler(DragDrop.DropEvent, OnDrop);
 		AddHandler(DragDrop.DragOverEvent, OnDragOver);
 		Activated += (_, _) => _ = Model?.OnWindowActivatedAsync();
@@ -104,9 +104,13 @@ public sealed partial class MainWindow : Window, IUiHost
 		model.Settings.Save();
 	}
 
+	/// <summary>True when a press in the title bar is on its bare chrome, or its text, rather than on a button: the bar
+	/// holds the workspace's own buttons, and only the rest of it moves the window.</summary>
+	private static bool IsOnChrome(object? source) => source is not Visual visual || visual.FindAncestorOfType<Button>(includeSelf: true) is null;
+
 	private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
 	{
-		if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source == sender)
+		if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && IsOnChrome(e.Source))
 		{
 			BeginMoveDrag(e);
 		}
@@ -114,7 +118,7 @@ public sealed partial class MainWindow : Window, IUiHost
 
 	private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
 	{
-		if (e.Source == sender)
+		if (IsOnChrome(e.Source))
 		{
 			WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 		}

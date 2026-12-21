@@ -7,7 +7,7 @@
              x:DataType="vm:TeamViewModel">
 
   <Grid RowDefinitions="Auto,Auto,*">
-    <Grid ColumnDefinitions="*,Auto" Margin="24,14,20,8">
+    <Grid ColumnDefinitions="*,Auto" Margin="12,6,10,4">
       <StackPanel Spacing="2">
         <TextBlock Classes="h3" Text="Who's working on what" />
         <TextBlock Classes="caption faint" Text="{Binding Summary}" />
@@ -17,20 +17,20 @@
       </Button>
     </Grid>
 
-    <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="24,0" />
+    <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="12,0" />
 
     <Panel Grid.Row="2">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding Members}" Margin="18,4,18,18">
+        <ItemsControl ItemsSource="{Binding Members}" Margin="8,2,8,8">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TeamMember">
-              <Border Classes="card" Width="360" Margin="6" Padding="16,14" s:Ui.Reveal="True">
-                <StackPanel Spacing="12">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
-                    <Border Width="36" Height="36" CornerRadius="18" Background="{Binding Avatar}">
+              <Border Classes="card" Width="340" Margin="4" Padding="12,10" s:Ui.Reveal="True">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                    <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Avatar}">
                       <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -47,7 +47,7 @@
                   <ItemsControl ItemsSource="{Binding Files}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="vm:TeamFile">
-                        <Grid ColumnDefinitions="64,*,Auto" Height="26" ToolTip.Tip="{Binding Path}">
+                        <Grid ColumnDefinitions="64,*,Auto" Height="22" ToolTip.Tip="{Binding Path}">
                           <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
                           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />

@@ -11,7 +11,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
 
       <!-- Toolbar -->
-      <WrapPanel Margin="12,8,12,2">
+      <WrapPanel Margin="4,2,4,0">
         <Button Classes="tool" Command="{Binding RevertCommand}" IsEnabled="{Binding HasOpenedSelection}" ToolTip.Tip="Close the selected files and restore them">
           <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE7A7;" FontSize="12" /><TextBlock Text="Revert" /></StackPanel>
         </Button>
@@ -84,19 +84,19 @@
           </ListBox.ContextMenu>
           <ListBox.DataTemplates>
             <DataTemplate DataType="vm:GroupRow">
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8" Height="40" Margin="0,4,0,0">
-                <Button Classes="ghost icon" Width="22" Height="22" Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).ToggleGroupCommand}" CommandParameter="{Binding}">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6" Height="26" Margin="0,2,0,0">
+                <Button Classes="ghost icon" Width="20" Height="20" Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).ToggleGroupCommand}" CommandParameter="{Binding}">
                   <TextBlock Classes="icon" Text="{Binding Chevron}" FontSize="9" />
                 </Button>
-                <TextBlock Grid.Column="1" Classes="icon" s:Ui.Kind="{Binding Kind}" Text="{Binding Icon}" FontSize="13" />
-                <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Classes="caption faint" Text="{Binding Subtitle}" />
-                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="icon" s:Ui.Kind="{Binding Kind}" Text="{Binding Icon}" FontSize="12" />
+                <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="caption faint" Text="{Binding Subtitle}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
                 <Border Grid.Column="3" Classes="chip" VerticalAlignment="Center">
                   <TextBlock Classes="caption muted" FontWeight="SemiBold" Text="{Binding Count}" />
                 </Border>
-                <Button Grid.Column="4" Classes="ghost icon" Width="24" Height="24" IsVisible="{Binding Change, Converter={x:Static s:IsSetConverter.Instance}}">
+                <Button Grid.Column="4" Classes="ghost icon" Width="22" Height="22" IsVisible="{Binding Change, Converter={x:Static s:IsSetConverter.Instance}}">
                   <TextBlock Classes="icon" Text="&#xE712;" FontSize="11" />
                   <Button.Flyout>
                     <MenuFlyout>
@@ -108,13 +108,13 @@
               </Grid>
             </DataTemplate>
             <DataTemplate DataType="vm:FileRow">
-              <Grid ColumnDefinitions="30,88,*,Auto" Height="38">
+              <Grid ColumnDefinitions="26,76,*,Auto" Height="24">
                 <v:StatePill Grid.Column="1" s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
-                  <TextBlock Text="{Binding FileName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Classes="caption faint" Text="{Binding Folder}" TextTrimming="LeadingCharacterEllipsis"
+                <DockPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding FileName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="caption faint" Text="{Binding Folder}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis"
                              IsVisible="{Binding Folder, Converter={x:Static s:IsSetConverter.Instance}}" />
-                </StackPanel>
+                </DockPanel>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                   <TextBlock Classes="icon k-resolve" Text="&#xE7BA;" FontSize="12" IsVisible="{Binding NeedsResolve}" ToolTip.Tip="Needs resolve before it can be submitted" />
                   <TextBlock Classes="icon k-warning" Text="&#xE896;" FontSize="12" IsVisible="{Binding IsOutOfDate}" ToolTip.Tip="Out of date: someone submitted a newer revision" />
@@ -135,11 +135,11 @@
       </Panel>
 
       <!-- Submit -->
-      <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="14,12,14,14">
-        <StackPanel Spacing="8">
+      <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="8,6,8,8">
+        <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
             <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SubmitTarget}" HorizontalAlignment="Stretch" />
-            <Button Grid.Column="1" Classes="subtle" Height="32" Padding="10,0"
+            <Button Grid.Column="1" Classes="subtle" Height="28" Padding="10,0"
                     Command="{Binding GenerateDescriptionCommand}" IsEnabled="{Binding CanGenerate}"
                     ToolTip.Tip="{Binding GenerateTooltip}">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -149,28 +149,28 @@
                 <TextBlock Text="Cancel" IsVisible="{Binding IsGenerating}" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="2" Classes="ghost icon" Width="32" Height="32"
+            <Button Grid.Column="2" Classes="ghost icon"
                     Command="{Binding OpenAiSettingsCommand}" ToolTip.Tip="CL description generator settings">
               <TextBlock Classes="icon" Text="&#xE713;" FontSize="13" />
             </Button>
           </Grid>
           <ProgressBar IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsGenerating}" />
-          <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="84"
+          <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="60"
                    Watermark="Describe the change. The first line is its summary.">
             <TextBox.KeyBindings>
               <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SubmitCommand}" />
             </TextBox.KeyBindings>
           </TextBox>
           <Panel>
-            <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="36"
+            <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="30"
                     Command="{Binding SubmitCommand}" IsEnabled="{Binding CanSubmit}" IsVisible="{Binding !IsSubmitting}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Classes="icon" Text="&#xE898;" FontSize="13" Foreground="{DynamicResource LoafOnAccent}" />
                 <TextBlock Text="{Binding SubmitText}" />
               </StackPanel>
             </Button>
-            <StackPanel Spacing="6" IsVisible="{Binding IsSubmitting}" Height="36" VerticalAlignment="Center">
-              <ProgressBar Minimum="0" Maximum="1" Value="{Binding SubmitProgress}" Height="5" Margin="0,8,0,0">
+            <StackPanel Spacing="6" IsVisible="{Binding IsSubmitting}" Height="30" VerticalAlignment="Center">
+              <ProgressBar Minimum="0" Maximum="1" Value="{Binding SubmitProgress}" Height="5" Margin="0,5,0,0">
                 <ProgressBar.Transitions>
                   <Transitions><DoubleTransition Property="Value" Duration="0:0:0.35" Easing="CubicEaseOut" /></Transitions>
                 </ProgressBar.Transitions>

@@ -318,36 +318,54 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	}
 
 	[RelayCommand]
-	private Task Checkout() => Workspace.RunFileOpAsync("ws.checkout", new { paths = SelectedPaths(), change = Workspace.Changes.SubmitTarget?.Change ?? "default" }, "check out");
-
-	[RelayCommand]
-	private Task CheckoutAndLock() => RunThenAsync(
-		() => Workspace.RunFileOpAsync("ws.checkout", new { paths = SelectedPaths(), change = Workspace.Changes.SubmitTarget?.Change ?? "default" }, "check out", refresh: false),
-		() => Workspace.RunFileOpAsync("ws.lock", new { paths = SelectedPaths() }, "lock"));
-
-	private static async Task RunThenAsync(Func<Task> first, Func<Task> second)
+	private void Checkout()
 	{
-		await first();
-		await second();
+		var paths = SelectedPaths();
+
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out", paths), "Check out",
+				change => Workspace.RunFileOpAsync("ws.checkout", new { paths, change }, "check out"));
+		}
 	}
 
 	[RelayCommand]
-	private Task Add() => Workspace.RunFileOpAsync("ws.add", new { paths = SelectedPaths(file => file.State == "untracked") }, "add");
+	private void CheckoutAndLock()
+	{
+		var paths = SelectedPaths();
+
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out and lock", paths), "Check out", async change =>
+			{
+				await Workspace.RunFileOpAsync("ws.checkout", new { paths, change }, "check out", refresh: false);
+				await Workspace.RunFileOpAsync("ws.lock", new { paths }, "lock");
+			});
+		}
+	}
+
+	[RelayCommand]
+	private void Add()
+	{
+		var paths = SelectedPaths(file => file.State == "untracked");
+
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Add", paths), "Add", change => Workspace.AddToChangeAsync(paths, change));
+		}
+	}
 
 	[RelayCommand]
 	private void Delete()
 	{
 		var paths = SelectedPaths();
 
-		if (paths.Length == 0)
+		if (paths.Length > 0)
 		{
-			return;
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Delete", paths), "Delete",
+				change => Workspace.RunFileOpAsync("ws.delete", new { paths, change }, "delete"),
+				"They're removed from disk now and from the stream when you submit. Revert brings them back.", danger: true);
 		}
-
-		Workspace.Main.ShowDialog(new ConfirmDialogViewModel(Workspace.Main, "Delete files",
-			$"Open {paths.Length} item(s) for delete? They're removed from disk now and from the stream when you submit. Revert brings them back.",
-			"Delete", danger: true,
-			() => Workspace.RunFileOpAsync("ws.delete", new { paths }, "delete")));
 	}
 
 	[RelayCommand]

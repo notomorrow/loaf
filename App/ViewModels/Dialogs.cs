@@ -306,6 +306,81 @@ public sealed class ConfirmDialogViewModel(MainViewModel main, string title, str
 	}
 }
 
+/// <summary>A pending change the change picker offers, or the new change it can make.</summary>
+public sealed record ChangeChoice(string Change, string Title, bool IsNew = false)
+{
+	public string Icon => IsNew ? "\uE710" : "\uE8F1";
+}
+
+/// <summary>
+/// Asks which pending change files go into before they're opened, as P4V does when it checks out, adds, deletes or
+/// reconciles: the default change, a numbered one, or a new one described here. It offers the change last picked first.
+/// </summary>
+public sealed partial class ChooseChangeDialogViewModel : DialogViewModel
+{
+	private readonly WorkspaceViewModel mWorkspace;
+	private readonly Func<string, Task> mOpen;
+
+	public ChooseChangeDialogViewModel(MainViewModel main, WorkspaceViewModel workspace, string title, string message, string primary,
+		bool danger, Func<string, Task> open)
+		: base(main)
+	{
+		mWorkspace = workspace;
+		mOpen = open;
+		Title = title;
+		Subtitle = message;
+		PrimaryText = primary;
+		IsDanger = danger;
+		Choices = [.. workspace.Changes.Targets.Select(target => new ChangeChoice(target.Change, target.Title)), new ChangeChoice("", "New pending change", IsNew: true)];
+		Selected = Choices.FirstOrDefault(choice => choice.Change == workspace.LastOpenChange) ?? Choices[0];
+	}
+
+	public override string Title { get; }
+	public override string Subtitle { get; }
+	public override string PrimaryText { get; }
+	public override bool IsDanger { get; }
+
+	public List<ChangeChoice> Choices { get; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsNew))]
+	public partial ChangeChoice? Selected { get; set; }
+
+	[ObservableProperty]
+	public partial string NewDescription { get; set; } = "";
+
+	public bool IsNew => Selected?.IsNew == true;
+
+	protected override async Task<bool> RunAsync()
+	{
+		if (Selected is not { } selected)
+		{
+			Error = "Pick a change.";
+			return false;
+		}
+
+		var change = selected.Change;
+
+		if (selected.IsNew)
+		{
+			if (string.IsNullOrWhiteSpace(NewDescription))
+			{
+				Error = "Describe the new change.";
+				return false;
+			}
+
+			var created = await mWorkspace.Call<PendingChangeDto>("ws.change.new", new { description = NewDescription.Trim() });
+			change = created.Change;
+		}
+
+		mWorkspace.LastOpenChange = change;
+
+		// The dialog closes as the work starts: the work shows its own progress and reports its own failures.
+		_ = mOpen(change);
+		return true;
+	}
+}
+
 public sealed partial class PromptDialogViewModel(MainViewModel main, string title, string label, string initial, string primary, Func<string, Task> action, bool multiline = false)
 	: DialogViewModel(main)
 {

@@ -7,20 +7,20 @@
 
   <!-- The right-hand panel: a diff from Changes or History, or a whole file from a tree -->
   <Grid RowDefinitions="Auto,*">
-    <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,1" Padding="14,0,6,0" MinHeight="41">
+    <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1" Padding="10,0,4,0" MinHeight="33">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
         <TextBlock Classes="icon faint" Text="{Binding InspectorIcon}" FontSize="12" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" Classes="caption muted" Text="{Binding InspectorCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button Classes="ghost icon" Width="28" Height="28" Command="{Binding PopOutInspectorCommand}" IsVisible="{Binding !IsInspectorPoppedOut}"
+          <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding PopOutInspectorCommand}" IsVisible="{Binding !IsInspectorPoppedOut}"
                   ToolTip.Tip="Open in its own window">
             <TextBlock Classes="icon" Text="&#xE8A7;" FontSize="11" />
           </Button>
-          <Button Classes="ghost icon" Width="28" Height="28" Command="{Binding DockInspectorCommand}" IsVisible="{Binding IsInspectorPoppedOut}"
+          <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding DockInspectorCommand}" IsVisible="{Binding IsInspectorPoppedOut}"
                   ToolTip.Tip="Put it back beside the lists">
             <TextBlock Classes="icon" Text="&#xE73F;" FontSize="11" />
           </Button>
-          <Button Classes="ghost icon" Width="28" Height="28" Command="{Binding CloseInspectorCommand}" IsVisible="{Binding IsInspectorOpen}"
+          <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding CloseInspectorCommand}" IsVisible="{Binding IsInspectorOpen}"
                   ToolTip.Tip="Close (Esc)">
             <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" />
           </Button>

@@ -95,6 +95,7 @@ $arguments = @(
 	'--runtime', 'win-x64',
 	'--mainExe', 'Loaf.exe',
 	'--packTitle', $PackId,
+	'--icon', (Join-Path $root 'App\Assets\Loaf.ico'),
 	'--packAuthors', 'notomorrow',
 	'--outputDir', $Output)
 

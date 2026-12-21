@@ -1,11 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 
 namespace Loaf.Views;
 
-/// <summary>The Loaf mark: a golden loaf with three scores across its crust, drawn so it is sharp at any size.</summary>
+/// <summary>The Loaf mark: a golden loaf with three scores across its crust, drawn so it is sharp at any size.
+/// Scripts/MakeIcon.py draws the same mark into Loaf.ico: change both together.</summary>
 public sealed class LoafLogo : Control
 {
 	private static readonly Geometry sLoaf = Geometry.Parse(
@@ -41,19 +41,5 @@ public sealed class LoafLogo : Control
 		context.DrawGeometry(sCrust, null, sLoaf);
 		context.DrawGeometry(sInner, null, sCrumb);
 		context.DrawGeometry(null, sScorePen, sScores);
-	}
-
-	/// <summary>The mark as a bitmap, for the window icon.</summary>
-	public static Bitmap Render(int size)
-	{
-		var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
-
-		using (var context = bitmap.CreateDrawingContext())
-		using (context.PushTransform(Matrix.CreateScale(size / 32.0, size / 32.0)))
-		{
-			Draw(context);
-		}
-
-		return bitmap;
 	}
 }

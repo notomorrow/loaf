@@ -98,8 +98,8 @@
       <FontFamily x:Key="LoafFont">fonts:Inter#Inter, $Default</FontFamily>
       <FontFamily x:Key="LoafMono">Cascadia Mono, Cascadia Code, Consolas, Menlo, monospace</FontFamily>
       <FontFamily x:Key="LoafIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-      <CornerRadius x:Key="LoafRadius">8</CornerRadius>
-      <CornerRadius x:Key="LoafCardRadius">12</CornerRadius>
+      <CornerRadius x:Key="LoafRadius">4</CornerRadius>
+      <CornerRadius x:Key="LoafCardRadius">6</CornerRadius>
     </ResourceDictionary>
   </Application.Resources>
 

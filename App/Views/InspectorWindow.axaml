@@ -5,6 +5,7 @@
         x:Class="Loaf.Views.InspectorWindow"
         x:DataType="vm:WorkspaceViewModel"
         Title="{Binding Name, StringFormat='{}{0} · Loaf'}"
+        Icon="/Assets/Loaf.ico"
         Width="900" Height="780" MinWidth="420" MinHeight="300"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource LoafSurface}"

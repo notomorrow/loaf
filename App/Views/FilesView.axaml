@@ -7,7 +7,7 @@
              x:DataType="vm:FilesViewModel">
 
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="10,10,10,4">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="6,6,6,2">
       <TextBox Text="{Binding Filter}" Watermark="Filter by path">
         <TextBox.InnerLeftContent>
           <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
@@ -18,41 +18,41 @@
       </ToggleButton>
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="6,0,6,2">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="4,0,4,2">
       <StackPanel Orientation="Horizontal">
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding CheckoutCommand}" ToolTip.Tip="Check out: open for edit and make writable">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding CheckoutCommand}" ToolTip.Tip="Check out: open for edit and make writable">
           <TextBlock Classes="icon" Text="&#xE70F;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding CheckoutAndLockCommand}" ToolTip.Tip="Check out and lock">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding CheckoutAndLockCommand}" ToolTip.Tip="Check out and lock">
           <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding AddCommand}" ToolTip.Tip="Add new files">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding AddCommand}" ToolTip.Tip="Add new files">
           <TextBlock Classes="icon" Text="&#xE710;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete…">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete…">
           <TextBlock Classes="icon" Text="&#xE74D;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding SyncSelectionCommand}" ToolTip.Tip="Get latest of the selection">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding SyncSelectionCommand}" ToolTip.Tip="Get latest of the selection">
           <TextBlock Classes="icon" Text="&#xE896;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of the file">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of the file">
           <TextBlock Classes="icon" Text="&#xE81C;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding RevealCommand}" ToolTip.Tip="Show in Explorer">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding RevealCommand}" ToolTip.Tip="Show in Explorer">
           <TextBlock Classes="icon" Text="&#xE838;" FontSize="13" />
         </Button>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal">
-        <Button Classes="ghost icon" Width="28" Height="30" Command="{Binding ExpandChangedCommand}" ToolTip.Tip="Open the folders with changes">
+        <Button Classes="ghost icon" Width="24" Height="26" Command="{Binding ExpandChangedCommand}" ToolTip.Tip="Open the folders with changes">
           <TextBlock Classes="icon" Text="&#xE70D;" FontSize="10" />
         </Button>
-        <Button Classes="ghost icon" Width="28" Height="30" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Close every folder">
+        <Button Classes="ghost icon" Width="24" Height="26" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Close every folder">
           <TextBlock Classes="icon" Text="&#xE70E;" FontSize="10" />
         </Button>
       </StackPanel>
     </Grid>
 
-    <ProgressBar Grid.Row="2" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="10,0" />
+    <ProgressBar Grid.Row="2" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="6,0" />
 
     <ListBox Grid.Row="3" Name="Tree" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
              SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" Padding="4,2">
@@ -72,7 +72,7 @@
       </ListBox.ContextMenu>
       <ListBox.ItemTemplate>
         <DataTemplate DataType="vm:TreeRow">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="26" Margin="{Binding Indent}" ColumnSpacing="5">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="22" Margin="{Binding Indent}" ColumnSpacing="5">
             <Panel Width="18">
               <Button Classes="ghost icon" Width="18" Height="18" IsVisible="{Binding IsFolder}"
                       Command="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).ToggleCommand}" CommandParameter="{Binding}">
@@ -90,6 +90,6 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
-    <TextBlock Grid.Row="4" Classes="caption faint" Text="{Binding Summary}" Margin="12,6,12,8" TextTrimming="CharacterEllipsis" />
+    <TextBlock Grid.Row="4" Classes="caption faint" Text="{Binding Summary}" Margin="8,3,8,4" TextTrimming="CharacterEllipsis" />
   </Grid>
 </UserControl>

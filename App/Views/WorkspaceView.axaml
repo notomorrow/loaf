@@ -16,68 +16,10 @@
     <KeyBinding Gesture="Escape" Command="{Binding CloseInspectorCommand}" />
   </UserControl.KeyBindings>
 
-  <Grid RowDefinitions="Auto,Auto,*">
-
-    <!-- Header -->
-    <Grid ColumnDefinitions="*,Auto" Margin="24,18,20,12">
-      <StackPanel Spacing="8">
-        <StackPanel Orientation="Horizontal" Spacing="12">
-          <Button Classes="ghost icon" Width="32" Height="32" Margin="-8,0,-6,0" VerticalAlignment="Center"
-                  Command="{Binding Main.GoHomeCommand}" ToolTip.Tip="All workspaces (Alt+Home)">
-            <TextBlock Classes="icon" Text="&#xE72B;" FontSize="14" />
-          </Button>
-          <TextBlock Classes="h1" Text="{Binding Name}" />
-          <ProgressBar IsIndeterminate="True" Width="40" Height="3" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Border Classes="chip">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Classes="icon muted" Text="&#xE8AB;" FontSize="11" />
-              <TextBlock Classes="caption muted" Text="{Binding Stream}" FontWeight="Medium" />
-            </StackPanel>
-          </Border>
-          <Border Classes="chip" ToolTip.Tip="The change the workspace was last synced to">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Classes="icon muted" Text="&#xE896;" FontSize="11" />
-              <TextBlock Classes="caption muted" Text="{Binding HaveText}" FontWeight="Medium" />
-            </StackPanel>
-          </Border>
-          <Button Classes="tool" Padding="7,2" Command="{Binding RevealRootCommand}" ToolTip.Tip="Open the folder">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Classes="icon" Text="&#xE838;" FontSize="11" />
-              <TextBlock Classes="caption" Text="{Binding Root}" />
-            </StackPanel>
-          </Button>
-          <Border Classes="chip" IsVisible="{Binding IsOffline}" ToolTip.Tip="{Binding OfflineReason}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="11" />
-              <TextBlock Classes="caption k-warning" Text="Offline: status from the local copy" FontWeight="Medium" />
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </StackPanel>
-
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Button Classes="subtle" Command="{Binding ReconcileCommand}" ToolTip.Tip="Open files that changed outside Crumb">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Classes="icon" Text="&#xE762;" FontSize="13" />
-            <TextBlock Text="Reconcile" />
-          </StackPanel>
-        </Button>
-        <Button Classes="subtle icon" Command="{Binding SyncCommand}" ToolTip.Tip="Sync to a change, preview, or force…">
-          <TextBlock Classes="icon" Text="&#xE712;" FontSize="13" />
-        </Button>
-        <Button Classes="accent" Command="{Binding SyncHeadCommand}" IsEnabled="{Binding !IsSyncing}" ToolTip.Tip="Sync to head (Ctrl+Shift+S for options)">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Classes="icon" Text="&#xE896;" FontSize="13" Foreground="{DynamicResource LoafOnAccent}" />
-            <TextBlock Text="Get latest" />
-          </StackPanel>
-        </Button>
-      </StackPanel>
-    </Grid>
+  <Grid RowDefinitions="Auto,*">
 
     <!-- Sync progress -->
-    <Border Grid.Row="1" Margin="24,0,20,10" Classes="card" Padding="14,10" IsVisible="{Binding IsSyncing}" s:Ui.Reveal="True">
+    <Border Padding="10,6" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1" IsVisible="{Binding IsSyncing}" s:Ui.Reveal="True">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
         <TextBlock Classes="icon k-accent" Text="&#xE895;" FontSize="14" />
         <ProgressBar Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SyncProgress}" Height="5" VerticalAlignment="Center" />
@@ -86,10 +28,10 @@
     </Border>
 
     <!-- Body: the file trees beside the change views, as P4V lays them out -->
-    <Grid Name="Body" Grid.Row="2" ColumnDefinitions="340,Auto,*,Auto,0">
+    <Grid Name="Body" Grid.Row="1" ColumnDefinitions="340,Auto,*,Auto,0">
 
       <!-- File pane -->
-      <Border Name="FilePane" Background="{DynamicResource LoafHover}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0"
+      <Border Name="FilePane" Background="{DynamicResource LoafHover}"
               IsVisible="{Binding IsFilePaneOpen}">
         <Grid RowDefinitions="Auto,*">
           <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1" Padding="8,0,4,0">
@@ -108,7 +50,7 @@
                   </StackPanel>
                 </RadioButton>
               </StackPanel>
-              <Button Grid.Column="1" Classes="ghost icon" Width="26" Height="26" VerticalAlignment="Center"
+              <Button Grid.Column="1" Classes="ghost icon" Width="24" Height="24" VerticalAlignment="Center"
                       Command="{Binding ToggleFilePaneCommand}" ToolTip.Tip="Hide the file trees (Ctrl+B)">
                 <TextBlock Classes="icon" Text="&#xE76B;" FontSize="10" />
               </Button>
@@ -126,7 +68,7 @@
 
       <!-- Change views -->
       <Grid Grid.Column="2" RowDefinitions="Auto,*">
-        <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,1" Padding="8,0">
+        <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1" Padding="8,0">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Classes="ghost icon" Width="26" Height="26" VerticalAlignment="Center" Margin="0,0,6,0"
                     Command="{Binding ToggleFilePaneCommand}" IsVisible="{Binding !IsFilePaneOpen}" ToolTip.Tip="Show the file trees (Ctrl+B)">

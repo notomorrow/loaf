@@ -6,10 +6,11 @@
         x:Class="Loaf.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Loaf"
+        Icon="/Assets/Loaf.ico"
         Width="1360" Height="860" MinWidth="980" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="46"
+        ExtendClientAreaTitleBarHeightHint="38"
         ExtendClientAreaChromeHints="PreferSystemChrome"
         TransparencyLevelHint="Mica, AcrylicBlur, None"
         Background="Transparent"
@@ -112,6 +113,25 @@
       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" LineHeight="20" />
     </DataTemplate>
 
+    <DataTemplate DataType="vm:ChooseChangeDialogViewModel">
+      <StackPanel Spacing="8">
+        <Border Background="{DynamicResource LoafHover}" CornerRadius="{StaticResource LoafRadius}">
+          <ListBox Classes="rows" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MaxHeight="240">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:ChangeChoice">
+                <Grid ColumnDefinitions="22,*" Height="26">
+                  <TextBlock Classes="icon muted" Text="{Binding Icon}" FontSize="12" HorizontalAlignment="Left" />
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <TextBox Text="{Binding NewDescription}" Watermark="Describe the new change. The first line is its summary." AcceptsReturn="True"
+                 TextWrapping="Wrap" MinHeight="60" IsVisible="{Binding IsNew}" />
+      </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="vm:PromptDialogViewModel">
       <StackPanel Spacing="5">
         <TextBlock Classes="caption muted" Text="{Binding Label}" />
@@ -151,37 +171,86 @@
   <Panel>
     <Border Name="Backdrop" Background="{DynamicResource LoafWindow}" />
 
-    <Grid RowDefinitions="46,*,Auto,30">
+    <Grid RowDefinitions="38,*,Auto,24">
 
-      <!-- Title bar -->
+      <!-- Title bar: the workspace's bar, its name, where it's synced and its actions, sits in the window chrome -->
       <Border Name="TitleBar" Background="{DynamicResource LoafChrome}" PointerPressed="OnTitleBarPressed" DoubleTapped="OnTitleBarDoubleTapped">
-        <Grid ColumnDefinitions="248,*,Auto,150" VerticalAlignment="Stretch">
-          <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,0,0" VerticalAlignment="Center">
-            <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding ToggleSidebarCommand}"
+        <Grid ColumnDefinitions="Auto,*,Auto,150" VerticalAlignment="Stretch">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="6,0,0,0" VerticalAlignment="Center">
+            <Button Classes="ghost icon" Command="{Binding ToggleSidebarCommand}"
                     ToolTip.Tip="Show or hide the servers sidebar (Ctrl+Shift+B)">
               <TextBlock Classes="icon" Text="&#xE700;" FontSize="13" />
             </Button>
-            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" IsHitTestVisible="False">
-              <v:LoafLogo Width="22" Height="22" />
-              <TextBlock Text="Loaf" FontSize="15" FontWeight="Bold" LetterSpacing="-0.2" VerticalAlignment="Center" />
-              <TextBlock Text="for Crumb" Classes="caption faint" VerticalAlignment="Center" Margin="0,2,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsHitTestVisible="False">
+              <v:LoafLogo Width="18" Height="18" />
+              <TextBlock Text="Loaf" FontSize="14" FontWeight="Bold" LetterSpacing="-0.2" VerticalAlignment="Center" />
             </StackPanel>
           </StackPanel>
 
-          <Button Grid.Column="1" Classes="subtle" HorizontalAlignment="Center" Width="460" Height="30" Padding="12,0"
-                  HorizontalContentAlignment="Stretch" Command="{Binding OpenPaletteCommand}" Background="{DynamicResource LoafHover}"
-                  BorderBrush="{DynamicResource LoafBorder}" CornerRadius="8">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <TextBlock Classes="icon faint" Text="&#xE721;" FontSize="12" />
-              <TextBlock Grid.Column="1" Classes="faint" Margin="10,0" VerticalAlignment="Center" FontWeight="Normal"
-                         Text="Search files, changes and commands" />
-              <Border Grid.Column="2" Classes="chip" Padding="6,1">
-                <TextBlock Classes="caption faint" Text="Ctrl K" FontWeight="SemiBold" />
-              </Border>
-            </Grid>
-          </Button>
+          <ContentControl Grid.Column="1" Content="{Binding Page}" Margin="10,0,4,0">
+            <ContentControl.DataTemplates>
+              <DataTemplate DataType="vm:WorkspaceViewModel">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <Separator Classes="v" Margin="0,0,2,0" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" ClipToBounds="True">
+                    <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding Main.GoHomeCommand}" ToolTip.Tip="All workspaces (Alt+Home)">
+                      <TextBlock Classes="icon" Text="&#xE72B;" FontSize="11" />
+                    </Button>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Border Classes="chip" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="icon muted" Text="&#xE8AB;" FontSize="11" />
+                        <TextBlock Classes="caption muted" Text="{Binding Stream}" FontWeight="Medium" />
+                      </StackPanel>
+                    </Border>
+                    <Border Classes="chip" VerticalAlignment="Center" ToolTip.Tip="The change the workspace was last synced to">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="icon muted" Text="&#xE896;" FontSize="11" />
+                        <TextBlock Classes="caption muted" Text="{Binding HaveText}" FontWeight="Medium" />
+                      </StackPanel>
+                    </Border>
+                    <Button Classes="tool" Padding="6,1" VerticalAlignment="Center" Command="{Binding RevealRootCommand}" ToolTip.Tip="Open the folder">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="icon" Text="&#xE838;" FontSize="11" />
+                        <TextBlock Classes="caption" Text="{Binding Root}" />
+                      </StackPanel>
+                    </Button>
+                    <Border Classes="chip" VerticalAlignment="Center" IsVisible="{Binding IsOffline}" ToolTip.Tip="{Binding OfflineReason}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="11" />
+                        <TextBlock Classes="caption k-warning" Text="Offline: status from the local copy" FontWeight="Medium" />
+                      </StackPanel>
+                    </Border>
+                    <ProgressBar IsIndeterminate="True" Width="40" Height="3" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="subtle" Padding="9,3" Command="{Binding ReconcileCommand}" ToolTip.Tip="Open files that changed outside Crumb">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Classes="icon" Text="&#xE762;" FontSize="12" />
+                        <TextBlock Text="Reconcile" />
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="subtle icon" Width="26" Height="26" Command="{Binding SyncCommand}" ToolTip.Tip="Sync to a change, preview, or force…">
+                      <TextBlock Classes="icon" Text="&#xE712;" FontSize="12" />
+                    </Button>
+                    <Button Classes="accent" Padding="9,3" Command="{Binding SyncHeadCommand}" IsEnabled="{Binding !IsSyncing}" ToolTip.Tip="Sync to head (Ctrl+Shift+S for options)">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Classes="icon" Text="&#xE896;" FontSize="12" Foreground="{DynamicResource LoafOnAccent}" />
+                        <TextBlock Text="Get latest" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+              <DataTemplate DataType="vm:ServerViewModel"><Panel /></DataTemplate>
+              <DataTemplate DataType="vm:WelcomeViewModel"><Panel /></DataTemplate>
+            </ContentControl.DataTemplates>
+          </ContentControl>
 
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="0,0,8,0">
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="4,0,6,0">
+            <Button Classes="ghost icon" ToolTip.Tip="Search files, changes and commands (Ctrl+K)" Command="{Binding OpenPaletteCommand}">
+              <TextBlock Classes="icon" Text="&#xE721;" FontSize="13" />
+            </Button>
             <Button Classes="ghost icon" ToolTip.Tip="Refresh (F5)" Command="{Binding RefreshCommand}">
               <TextBlock Classes="icon" Text="&#xE72C;" />
             </Button>
@@ -199,9 +268,10 @@
       <Grid Grid.Row="1" Grid.RowSpan="2" ColumnDefinitions="Auto,*">
 
         <!-- Sidebar -->
-        <Border Width="248" Background="{DynamicResource LoafSidebar}" IsVisible="{Binding IsSidebarOpen}">
+        <Border Width="248" Background="{DynamicResource LoafSidebar}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,1,0"
+                IsVisible="{Binding IsSidebarOpen}">
           <Grid RowDefinitions="Auto,*,Auto">
-            <Grid ColumnDefinitions="*,Auto" Margin="18,14,10,6">
+            <Grid ColumnDefinitions="*,Auto" Margin="14,8,8,4">
               <TextBlock Classes="section" Text="SERVERS" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="ghost icon" Width="26" Height="26" ToolTip.Tip="Connect to a server" Command="{Binding ConnectCommand}">
                 <TextBlock Classes="icon" Text="&#xE710;" FontSize="11" />
@@ -209,11 +279,11 @@
             </Grid>
 
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel Margin="8,0,8,8">
+              <StackPanel Margin="6,0,6,6">
                 <ItemsControl ItemsSource="{Binding Servers}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:ServerNode">
-                      <StackPanel Spacing="1" Margin="0,0,0,8">
+                      <StackPanel Spacing="0" Margin="0,0,0,6">
                         <Button Classes="side" Classes.selected="{Binding IsSelectedNode}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}">
                           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
@@ -265,7 +335,7 @@
               </StackPanel>
             </ScrollViewer>
 
-            <StackPanel Grid.Row="2" Margin="10" Spacing="4">
+            <StackPanel Grid.Row="2" Margin="6" Spacing="0">
               <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ConnectCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <TextBlock Classes="icon" Text="&#xE968;" FontSize="13" />
@@ -284,7 +354,7 @@
 
         <Grid Grid.Column="1" RowDefinitions="*,Auto">
         <!-- Page -->
-        <Border Classes="pane" Margin="8,0,8,6" BoxShadow="0 2 18 0 #26000000">
+        <Border Background="{DynamicResource LoafSurface}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" ClipToBounds="True">
           <TransitioningContentControl Content="{Binding Page}">
             <TransitioningContentControl.PageTransition>
               <CrossFade Duration="0:0:0.16" />
@@ -293,18 +363,19 @@
         </Border>
 
       <!-- Activity log -->
-      <Border Grid.Row="1" Height="230" Margin="8,0,8,6" Classes="pane" IsVisible="{Binding IsLogOpen}" s:Ui.Reveal="True">
+      <Border Grid.Row="1" Height="200" Background="{DynamicResource LoafSurface}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0"
+              ClipToBounds="True" IsVisible="{Binding IsLogOpen}" s:Ui.Reveal="True">
         <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,8,8,4">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="10,2,4,0">
             <TextBlock Classes="h3" Text="Activity" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Classes="caption faint" Margin="10,0" VerticalAlignment="Center"
                        Text="What each operation printed, as the crumb command prints it" />
             <Button Grid.Column="2" Classes="tool" Content="Clear" Command="{Binding ClearLogCommand}" />
-            <Button Grid.Column="3" Classes="ghost icon" Width="28" Height="28" Command="{Binding ToggleLogCommand}">
+            <Button Grid.Column="3" Classes="ghost icon" Width="24" Height="24" Command="{Binding ToggleLogCommand}">
               <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" />
             </Button>
           </Grid>
-          <ListBox Grid.Row="1" Classes="plain" ItemsSource="{Binding Log}" Background="Transparent" Padding="10,0,10,8" s:Ui.FollowTail="True">
+          <ListBox Grid.Row="1" Classes="plain" ItemsSource="{Binding Log}" Background="Transparent" Padding="6,0,6,4" s:Ui.FollowTail="True">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:LogLineViewModel">
                 <Grid ColumnDefinitions="64,110,Auto,*" Height="20">
@@ -322,7 +393,8 @@
       </Grid>
 
       <!-- Status bar -->
-      <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="16,0,12,2">
+      <Border Grid.Row="3" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" />
+      <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="10,0,6,0">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <ContentControl Content="{Binding Page}">
             <ContentControl.DataTemplates>
@@ -383,7 +455,7 @@
     </Grid>
 
     <!-- Toasts -->
-    <ItemsControl ItemsSource="{Binding Toasts}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,44" Width="360">
+    <ItemsControl ItemsSource="{Binding Toasts}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,14,34" Width="360">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
@@ -446,7 +518,7 @@
     <Panel IsVisible="{Binding HasDialog}">
       <Border Background="{DynamicResource LoafScrim}" PointerPressed="OnDialogScrimPressed" />
       <Border Classes="card" s:Ui.Reveal="True" HorizontalAlignment="Center" VerticalAlignment="Center" Width="{Binding Dialog.Width, FallbackValue=460}"
-              Background="{DynamicResource LoafRaised}" BoxShadow="0 24 64 0 #66000000" Padding="24,22,24,18">
+              Background="{DynamicResource LoafRaised}" BoxShadow="0 24 64 0 #66000000" Padding="18,16,18,14">
         <Border.KeyBindings>
           <KeyBinding Gesture="Escape" Command="{Binding Dialog.CancelCommand, FallbackValue={x:Null}}" />
         </Border.KeyBindings>
@@ -457,7 +529,7 @@
                        IsVisible="{Binding Dialog.Subtitle, Converter={x:Static s:IsSetConverter.Instance}, FallbackValue=False}" />
           </StackPanel>
           <ContentControl Content="{Binding Dialog}" />
-          <Border Background="{DynamicResource LoafHover}" CornerRadius="8" Padding="10,8" IsVisible="{Binding Dialog.HasError, FallbackValue=False}">
+          <Border Background="{DynamicResource LoafHover}" CornerRadius="{StaticResource LoafRadius}" Padding="10,8" IsVisible="{Binding Dialog.HasError, FallbackValue=False}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Classes="icon k-error" Text="&#xE783;" FontSize="13" VerticalAlignment="Top" />
               <TextBlock TextWrapping="Wrap" MaxWidth="560" Text="{Binding Dialog.Error, FallbackValue=''}" />

@@ -408,20 +408,36 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	}
 
 	[RelayCommand]
-	private Task Add() => Workspace.RunFileOpAsync("ws.add", new { paths = SelectedPaths(file => file.State == "untracked") }, "add");
+	private void Add()
+	{
+		var paths = SelectedPaths(file => file.State == "untracked");
+
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Add", paths), "Add", change => Workspace.AddToChangeAsync(paths, change));
+		}
+	}
 
 	[RelayCommand]
-	private async Task ReconcileSelection()
+	private void ReconcileSelection()
 	{
 		var paths = SelectedPaths(file => !file.IsOpened);
 
-		await Workspace.Main.RunAsync("Reconciling", async () =>
+		if (paths.Length == 0)
 		{
-			var result = await Workspace.Call<ReconcileDto>("ws.reconcile", new { paths, change = SubmitTarget?.Change ?? "default" });
-			Workspace.Main.Toast("success", $"Opened {result.Opened} file(s)",
-				result.Refused is { Count: > 0 } refused ? $"{refused.Count} refused: {refused[0].Detail}" : "");
+			return;
+		}
+
+		Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Reconcile", paths), "Reconcile", async change =>
+		{
+			await Workspace.Main.RunAsync("Reconciling", async () =>
+			{
+				var result = await Workspace.Call<ReconcileDto>("ws.reconcile", new { paths, change });
+				Workspace.Main.Toast("success", $"Opened {result.Opened} file(s)",
+					result.Refused is { Count: > 0 } refused ? $"{refused.Count} refused: {refused[0].Detail}" : "");
+			});
+			await Workspace.AfterChangeAsync();
 		});
-		await Workspace.AfterChangeAsync();
 	}
 
 	[RelayCommand]

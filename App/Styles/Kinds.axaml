@@ -99,8 +99,8 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="8,5" />
-    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Foreground" Value="{DynamicResource LoafText}" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>

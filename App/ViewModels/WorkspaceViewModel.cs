@@ -616,18 +616,18 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	private void Sync() => ShowSyncDialog();
 
 	[RelayCommand]
-	private async Task Reconcile()
+	private void Reconcile() => ChooseChange("Reconcile the workspace", "Reconcile", async change =>
 	{
 		await Main.RunAsync("Reconciling", async () =>
 		{
-			var result = await Call<ReconcileDto>("ws.reconcile");
+			var result = await Call<ReconcileDto>("ws.reconcile", new { change });
 			var planned = result.Planned?.Count ?? 0;
 			Main.Toast(planned == 0 ? "info" : "success",
 				planned == 0 ? "Nothing changed outside Crumb" : $"Opened {result.Opened} file(s) that changed outside Crumb",
 				result.Refused is { Count: > 0 } refused ? refused[0].Detail : "");
 		});
 		await AfterChangeAsync();
-	}
+	}, "Opens the edits, adds and deletes made outside Crumb in a pending change.");
 
 	[RelayCommand]
 	private void RevealRoot() => Main.Host?.Reveal(Root);
@@ -765,6 +765,36 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	}
 
 	/// <summary>Runs an operation on files, says what it did, and refreshes.</summary>
+	/// <summary>The pending change files were last opened in, which the change picker offers first.</summary>
+	public string LastOpenChange { get; set; } = "default";
+
+	/// <summary>Asks which pending change to open files in, then opens them there with open.</summary>
+	public void ChooseChange(string title, string primary, Func<string, Task> open, string message = "", bool danger = false) =>
+		Main.ShowDialog(new ChooseChangeDialogViewModel(Main, this, title, message, primary, danger, open));
+
+	/// <summary>A dialog title for an action on paths: the file's name for one, a count for more.</summary>
+	public static string NameFiles(string verb, string[] paths) =>
+		paths.Length == 1 ? $"{verb} {Path.GetFileName(paths[0].TrimEnd('/', '\\'))}" : $"{verb} {paths.Length:N0} files";
+
+	/// <summary>Opens new files for add in a change. Crumb adds into the default change, so files for another change move
+	/// there once added.</summary>
+	public async Task AddToChangeAsync(string[] paths, string change)
+	{
+		await Main.RunAsync("Add", async () =>
+		{
+			var data = await Main.Core.Call(Session, "ws.add", new { paths });
+
+			if (change != "default")
+			{
+				await Main.Core.Call(Session, "ws.reopen", new { paths, change });
+			}
+
+			ReportOpening(data, "add");
+		}, "Couldn't add");
+
+		await AfterChangeAsync();
+	}
+
 	public async Task RunFileOpAsync(string op, object args, string verb, bool refresh = true)
 	{
 		await Main.RunAsync(char.ToUpperInvariant(verb[0]) + verb[1..], async () =>

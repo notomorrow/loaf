@@ -14,6 +14,8 @@
     <LoafUpdateFeed Condition="'$(LoafUpdateFeed)' == ''">https://github.com/notomorrow/loaf</LoafUpdateFeed>
     <RootNamespace>Loaf</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Loaf.exe's icon, also the window's and the installer's. Scripts/MakeIcon.py draws it from LoafLogo. -->
+    <ApplicationIcon>Assets\Loaf.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <TieredPGO>true</TieredPGO>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>

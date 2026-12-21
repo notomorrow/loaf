@@ -350,8 +350,16 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 	}
 
 	[RelayCommand]
-	private Task Checkout() =>
-		Workspace.RunFileOpAsync("ws.checkout", new { paths = SelectedPaths(), change = Workspace.Changes.SubmitTarget?.Change ?? "default" }, "check out");
+	private void Checkout()
+	{
+		var paths = SelectedPaths();
+
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out", paths), "Check out",
+				change => Workspace.RunFileOpAsync("ws.checkout", new { paths, change }, "check out"));
+		}
+	}
 
 	[RelayCommand]
 	private Task Lock() => Workspace.RunFileOpAsync("ws.lock", new { paths = SelectedPaths() }, "lock");

@@ -546,7 +546,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		await Workspace.RefreshStatusAsync();
 	}
 
-	[RelayCommand]
+	[RelayCommand(AllowConcurrentExecutions = true)]
 	private async Task GenerateDescription()
 	{
 		if (IsGenerating)
@@ -600,7 +600,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 					{
 						return await Workspace.Call<DiffDto>("ws.diff", new { path, change = 0, context = 3 }, cancel: cancel);
 					}
-					catch (CoreException)
+					catch (CoreException) when (!cancel.IsCancellationRequested)
 					{
 						return null;
 					}

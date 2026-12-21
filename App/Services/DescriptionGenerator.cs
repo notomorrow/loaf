@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
@@ -24,10 +25,20 @@ public sealed class DescriptionGenerationException(string message, bool needsSet
 public static class DescriptionGenerator
 {
 	public const string DefaultModel = "gemini-flash-latest";
-	private const int kMaxFileDiffChars = 6000;
-	private const int kMaxAddedFileChars = 4000;
-	private const int kMaxTotalPromptChars = 36000;
-	private const int kMaxDiffConcurrency = 4;
+	private const int kMaxFileDiffChars = 4500;
+	private const int kMaxAddedFileChars = 3000;
+	private const int kMaxTotalPromptChars = 24000;
+
+	private enum ThinkingStrategy
+	{
+		MinimalLevel,
+		LowLevel,
+		ZeroBudget,
+		LowBudget,
+		None,
+	}
+
+	private static readonly ConcurrentDictionary<string, ThinkingStrategy> sThinkingStrategies = new(StringComparer.OrdinalIgnoreCase);
 
 	private const string kSystemInstruction = """
 		You write concise, accurate changelist descriptions for a version control client.
@@ -162,36 +173,34 @@ public static class DescriptionGenerator
 			return text.ToString();
 		}
 
-		using var gate = new SemaphoreSlim(kMaxDiffConcurrency);
-		var results = await Task.WhenAll(candidates.Select(async file =>
-		{
-			await gate.WaitAsync(cancel).ConfigureAwait(false);
-
-			try
-			{
-				return await ReadFilePatchAsync(workspaceRoot, file, fetchDiff, cancel).ConfigureAwait(false);
-			}
-			finally
-			{
-				gate.Release();
-			}
-		})).ConfigureAwait(false);
-
 		var remaining = kMaxTotalPromptChars - text.Length;
 
-		if (remaining <= 200)
+		if (remaining <= 400)
 		{
 			return text.ToString();
 		}
 
-		text.AppendLine();
-		text.AppendLine("Changes:");
+		// Fetch diffs on demand and stop as soon as the prompt budget is filled, since loafcore runs workspace ops
+		// sequentially on one session connection.
+		var wroteHeader = false;
 
-		foreach (var (path, heading, content) in results)
+		for (var index = 0; index < candidates.Count; index++)
 		{
+			cancel.ThrowIfCancellationRequested();
+
+			var (path, heading, content) = await ReadFilePatchAsync(workspaceRoot, candidates[index], fetchDiff, cancel).ConfigureAwait(false);
+
 			if (string.IsNullOrWhiteSpace(content))
 			{
 				continue;
+			}
+
+			if (!wroteHeader)
+			{
+				text.AppendLine();
+				text.AppendLine("Changes:");
+				remaining -= 10;
+				wroteHeader = true;
 			}
 
 			var section = $"\n### {heading} {path}\n{content.TrimEnd()}\n";
@@ -212,6 +221,12 @@ public static class DescriptionGenerator
 
 			text.Append(section);
 			remaining -= section.Length;
+
+			if (remaining <= 400 && index + 1 < candidates.Count)
+			{
+				text.AppendLine("\n… (remaining diffs omitted for length)");
+				break;
+			}
 		}
 
 		return text.ToString();
@@ -315,10 +330,67 @@ public static class DescriptionGenerator
 		return new GeneratedDescription(cliResult, "agy CLI");
 	}
 
-	private static async Task<string> GenerateWithGeminiAsync(string apiKey, string model, string context, CancellationToken cancel)
+	private static ThinkingStrategy InitialThinkingStrategy(string model)
 	{
-		var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
-		var payload = new JsonObject
+		if (sThinkingStrategies.TryGetValue(model, out var cached))
+		{
+			return cached;
+		}
+
+		var lower = model.ToLowerInvariant();
+
+		if (lower.Contains("1.5") || lower.Contains("2.0"))
+		{
+			return ThinkingStrategy.None;
+		}
+
+		if (lower.Contains("2.5") && lower.Contains("pro"))
+		{
+			return ThinkingStrategy.LowBudget;
+		}
+
+		if (lower.Contains("2.5") || lower == "gemini-flash-latest")
+		{
+			return ThinkingStrategy.ZeroBudget;
+		}
+
+		return ThinkingStrategy.MinimalLevel;
+	}
+
+	private static ThinkingStrategy? FallbackThinkingStrategy(ThinkingStrategy current) => current switch
+	{
+		ThinkingStrategy.MinimalLevel => ThinkingStrategy.LowLevel,
+		ThinkingStrategy.LowLevel => ThinkingStrategy.ZeroBudget,
+		ThinkingStrategy.ZeroBudget => ThinkingStrategy.None,
+		ThinkingStrategy.LowBudget => ThinkingStrategy.None,
+		_ => null,
+	};
+
+	private static JsonObject BuildGeminiPayload(string context, ThinkingStrategy strategy)
+	{
+		var generationConfig = new JsonObject
+		{
+			["temperature"] = 0.2,
+			["maxOutputTokens"] = strategy == ThinkingStrategy.None ? 2048 : 512,
+		};
+
+		switch (strategy)
+		{
+			case ThinkingStrategy.MinimalLevel:
+				generationConfig["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "minimal" };
+				break;
+			case ThinkingStrategy.LowLevel:
+				generationConfig["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "low" };
+				break;
+			case ThinkingStrategy.ZeroBudget:
+				generationConfig["thinkingConfig"] = new JsonObject { ["thinkingBudget"] = 0 };
+				break;
+			case ThinkingStrategy.LowBudget:
+				generationConfig["thinkingConfig"] = new JsonObject { ["thinkingBudget"] = 128 };
+				break;
+		}
+
+		return new JsonObject
 		{
 			["system_instruction"] = new JsonObject
 			{
@@ -332,42 +404,60 @@ public static class DescriptionGenerator
 					["parts"] = new JsonArray { new JsonObject { ["text"] = context } },
 				},
 			},
-			["generationConfig"] = new JsonObject
-			{
-				["temperature"] = 0.2,
-				// Room for reasoning tokens on thinking Flash models so the visible text isn't cut off.
-				["maxOutputTokens"] = 2048,
-			},
+			["generationConfig"] = generationConfig,
 		};
+	}
 
-		using var request = new HttpRequestMessage(HttpMethod.Post, url)
-		{
-			Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
-		};
-		request.Headers.Add("X-goog-api-key", apiKey);
-		request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+	private static async Task<string> GenerateWithGeminiAsync(string apiKey, string model, string context, CancellationToken cancel)
+	{
+		var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+		var strategy = InitialThinkingStrategy(model);
 
 		HttpResponseMessage response;
 		string body;
 
-		try
+		while (true)
 		{
-			response = await sHttp.SendAsync(request, cancel).ConfigureAwait(false);
-			body = await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false);
+			var payload = BuildGeminiPayload(context, strategy);
+			using var request = new HttpRequestMessage(HttpMethod.Post, url)
+			{
+				Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
+			};
+			request.Headers.Add("X-goog-api-key", apiKey);
+			request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+			try
+			{
+				response = await sHttp.SendAsync(request, cancel).ConfigureAwait(false);
+				body = await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false);
+			}
+			catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
+			{
+				throw new DescriptionGenerationException("Google AI API timed out after 45 seconds.");
+			}
+			catch (HttpRequestException exception)
+			{
+				throw new DescriptionGenerationException($"Couldn't reach the Google AI API: {exception.Message}");
+			}
+
+			if ((int)response.StatusCode == 400 && FallbackThinkingStrategy(strategy) is { } fallback)
+			{
+				response.Dispose();
+				strategy = fallback;
+				continue;
+			}
+
+			break;
 		}
-		catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
-		{
-			throw new DescriptionGenerationException("Google AI API timed out after 45 seconds.");
-		}
-		catch (HttpRequestException exception)
-		{
-			throw new DescriptionGenerationException($"Couldn't reach the Google AI API: {exception.Message}");
-		}
+
+		using var _ = response;
 
 		if (!response.IsSuccessStatusCode)
 		{
 			throw new DescriptionGenerationException(ReadApiError(body, (int)response.StatusCode));
 		}
+
+		sThinkingStrategies[model] = strategy;
 
 		try
 		{

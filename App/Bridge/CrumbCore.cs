@@ -31,6 +31,7 @@ public sealed unsafe class CrumbCore : IDisposable
 	{
 		public TaskCompletionSource<JsonElement> Completion { get; } = completion;
 		public Action<JsonElement>? Progress { get; } = progress;
+		public CancellationTokenRegistration CancelRegistration { get; set; }
 	}
 
 	private static readonly SemaphoreSlim sWake = new(0, int.MaxValue);
@@ -80,9 +81,15 @@ public sealed unsafe class CrumbCore : IDisposable
 			return Task.FromException<JsonElement>(new CoreException(op, UnavailableReason ?? "loafcore is not running", "None", [], []));
 		}
 
+		if (cancel.IsCancellationRequested)
+		{
+			return Task.FromCanceled<JsonElement>(cancel);
+		}
+
 		var id = (ulong)Interlocked.Increment(ref mNextId);
 		var completion = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
-		mPending[id] = new Pending(completion, progress);
+		var pending = new Pending(completion, progress);
+		mPending[id] = pending;
 
 		var request = new JsonObject
 		{
@@ -100,7 +107,15 @@ public sealed unsafe class CrumbCore : IDisposable
 
 		if (cancel.CanBeCanceled)
 		{
-			cancel.Register(() => Native.LoafCancel(id));
+			pending.CancelRegistration = cancel.Register(() =>
+			{
+				Native.LoafCancel(id);
+
+				if (mPending.TryRemove(id, out var removed))
+				{
+					removed.Completion.TrySetCanceled(cancel);
+				}
+			});
 		}
 
 		return completion.Task;
@@ -174,6 +189,8 @@ public sealed unsafe class CrumbCore : IDisposable
 			return;
 		}
 
+		pending.CancelRegistration.Dispose();
+
 		var lines = ReadLines(root);
 		var ok = root.TryGetProperty("ok", out var okElement) && okElement.GetBoolean();
 
@@ -230,6 +247,7 @@ public sealed unsafe class CrumbCore : IDisposable
 
 		foreach (var pending in mPending.Values)
 		{
+			pending.CancelRegistration.Dispose();
 			pending.Completion.TrySetCanceled();
 		}
 	}

@@ -50,6 +50,8 @@ public sealed record StatusDto(
 	bool Offline = false,
 	string OfflineReason = "",
 	bool All = false,
+	string Mark = "",
+	bool Same = false,
 	List<FileStatusDto>? Files = null,
 	List<PendingChangeDto>? Changes = null);
 
@@ -59,9 +61,16 @@ public sealed record ChangeDto(
 	string Workspace = "",
 	string Stream = "",
 	ulong Time = 0,
-	string Description = "");
+	string Description = "",
+	bool Here = true,
+	bool Unsure = false,
+	FileRecordDto? File = null);
 
-public sealed record LogDto(List<ChangeDto>? Changes = null);
+/// <summary>Changes, newest first, and whether there are older ones.</summary>
+public sealed record LogDto(List<ChangeDto>? Changes = null, bool More = false);
+
+/// <summary>Of the changes asked about, those the workspace has all of.</summary>
+public sealed record HereDto(List<ulong>? Here = null);
 
 public sealed record FileRecordDto(
 	string Path = "",
@@ -84,7 +93,10 @@ public sealed record DiffFileDto(
 
 public sealed record DiffDto(List<DiffFileDto>? Files = null, string Text = "", bool Truncated = false);
 
-public sealed record PrintDto(FileRecordDto? File = null, string Text = "", bool Binary = false, ulong Size = 0, bool Truncated = false);
+/// <summary>One revision's content: its bytes, or the file a large one was saved to, or neither when it's gone.</summary>
+public sealed record RevisionDto(FileRecordDto? File = null, byte[]? Bytes = null, string Saved = "", bool Gone = false);
+
+public sealed record RevisionsDto(List<RevisionDto>? Revisions = null);
 
 public sealed record OpenedRecordDto(
 	string Path = "",

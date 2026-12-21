@@ -62,7 +62,7 @@ public sealed partial class TeamViewModel(WorkspaceViewModel workspace) : ViewMo
 		{
 			await Workspace.QuietOrLoudAsync(quiet, "Asking who has what open", async () =>
 			{
-				var opened = await Workspace.Call<OpenedListDto>("ws.opened", new { all = true });
+				var opened = await Workspace.Look<OpenedListDto>("depot", "ws.opened", new { all = true });
 				var files = opened.Files ?? [];
 				Members = files
 					.GroupBy(file => (file.User, file.Workspace))

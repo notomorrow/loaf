@@ -161,7 +161,7 @@
               <TextBlock Classes="icon" Text="&#xE713;" FontSize="13" />
             </Button>
           </Grid>
-          <ProgressBar IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsGenerating}" />
+          <v:BusyBar Height="2" MinWidth="0" IsVisible="{Binding IsGenerating}" />
           <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="60"
                    Watermark="Describe the change. The first line is its summary.">
             <TextBox.KeyBindings>

@@ -19,7 +19,16 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	private static readonly TimeSpan sSignalQuiet = TimeSpan.FromMilliseconds(150);
 	private static readonly TimeSpan sSignalMaxWait = TimeSpan.FromMilliseconds(900);
 
+	/// <summary>While files keep changing, as in a build, refreshes keep to this share of the time: after one, the next
+	/// waits this many times as long as it took, up to the most.</summary>
+	private const int kRestAfterRefresh = 3;
+	private static readonly TimeSpan sMaxRest = TimeSpan.FromSeconds(5);
+
+	/// <summary>How often a workspace on screen asks whether anyone has submitted something.</summary>
+	private static readonly TimeSpan sRemoteCheck = TimeSpan.FromSeconds(20);
+
 	private readonly DispatcherTimer mSignalTimer;
+	private readonly DispatcherTimer mRemoteTimer;
 	private DateTime mLastRefresh = DateTime.MinValue;
 	private DateTime mFirstSignal = DateTime.MaxValue;
 	private bool mbRefreshing;
@@ -30,6 +39,15 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	private bool mbPendingPeer;
 	private bool mbStale;
 	private string mStatusSignature = "";
+
+	/// <summary>loafcore's mark of the status shown, and whether that one listed every file, so it only sends another when
+	/// something changed.</summary>
+	private string mStatusMark = "";
+	private bool mbMarkIsOfAll;
+
+	private DateTime mRestUntil = DateTime.MinValue;
+	private ulong mNewestChange;
+	private bool mbCheckingRemote;
 
 	public WorkspaceViewModel(MainViewModel main, WorkspaceNode node) : base(main)
 	{
@@ -44,6 +62,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		Depot = new DepotViewModel(this);
 		Preview = new PreviewViewModel(this);
 		mSignalTimer = new DispatcherTimer(sSignalQuiet, DispatcherPriority.Background, (_, _) => _ = FlushSignalsAsync());
+		mSignalTimer.Stop();
+		mRemoteTimer = new DispatcherTimer(sRemoteCheck, DispatcherPriority.Background, (_, _) => _ = CheckRemoteAsync());
 	}
 
 	/// <summary>True while this workspace is the page on screen.</summary>
@@ -179,14 +199,39 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	public Task<T> Call<T>(string op, object? args = null, Action<JsonElement>? progress = null, CancellationToken cancel = default) =>
 		Main.Core.Call<T>(Session, op, args, progress, cancel);
 
+	/// <summary>Reads something without waiting for the scans and syncs <see cref="Call"/> runs: a lane is another worker
+	/// with a connection of its own, which runs what it's asked in order.</summary>
+	public Task<T> Look<T>(string lane, string op, object? args = null, CancellationToken cancel = default) =>
+		Main.Core.Call<T>(Sessions.Lane(Root, lane), op, args, cancel: cancel);
+
+	/// <summary>Gives up on what the page is reading and stops its timers, for one that won't be shown again.</summary>
+	public void Close()
+	{
+		mSignalTimer.Stop();
+		mRemoteTimer.Stop();
+		History.Close();
+		Preview.Clear();
+		Diff.Clear();
+	}
+
 	public override async Task OnShownAsync(bool from_focus)
 	{
 		if (!IsLoaded)
 		{
+			// The history is there when its tab is opened, and the first file clicked doesn't wait for a connection.
+			_ = QuietOrLoudAsync(quiet: true, "", () => Look<JsonElement>("files", "ws.connect"), "");
+
+			if (History.NeedsLoad)
+			{
+				_ = History.LoadAsync(quiet: true);
+			}
+
 			await RefreshStatusAsync();
 			await LoadTabAsync(force: false);
 			return;
 		}
+
+		_ = CheckRemoteAsync();
 
 		if (mbStale && !from_focus)
 		{
@@ -206,7 +251,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	{
 		switch (Tab)
 		{
-			case "history" when force || !History.IsLoaded || History.IsStale:
+			case "history" when force || History.NeedsLoad:
 				await History.LoadAsync(quiet: History.IsLoaded && !force);
 				break;
 			case "team" when force || !Team.IsLoaded || Team.IsStale:
@@ -224,9 +269,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			return;
 		}
 
-		if (ShowsWorkspaceFiles && (force || !Files.IsLoaded || Files.IsStale))
+		// A refresh of the status brings this one along while it shows.
+		if (ShowsWorkspaceFiles && (!Files.IsLoaded || Files.IsStale))
 		{
-			await Files.LoadAsync(quiet: Files.IsLoaded && !force);
+			await RefreshStatusAsync(quiet: Files.IsLoaded, local: true);
 		}
 		else if (ShowsDepot && (force || !Depot.IsLoaded || Depot.IsStale))
 		{
@@ -255,17 +301,27 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
 		mSignalTimer.Stop();
 
-		if (now - mFirstSignal >= sSignalMaxWait)
+		if (now - mFirstSignal >= sSignalMaxWait && now >= mRestUntil)
 		{
 			_ = FlushSignalsAsync();
 		}
 		else
 		{
+			mSignalTimer.Interval = mRestUntil - now is var rest && rest > sSignalQuiet ? rest : sSignalQuiet;
 			mSignalTimer.Start();
 		}
 	}
 
 	private async Task FlushSignalsAsync()
+	{
+		var started = DateTime.UtcNow;
+		await RefreshSignalledAsync();
+		var took = DateTime.UtcNow - started;
+		var rest = took * kRestAfterRefresh;
+		mRestUntil = started + took + (rest < sMaxRest ? rest : sMaxRest);
+	}
+
+	private async Task RefreshSignalledAsync()
 	{
 		mSignalTimer.Stop();
 		var state = mbPendingState;
@@ -306,12 +362,6 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			{
 				RefreshInspector();
 			}
-		}
-
-		if (own && Files.IsLoaded)
-		{
-			if (ShowsWorkspaceFiles) await Files.LoadAsync(quiet: true);
-			else Files.IsStale = true;
 		}
 
 		if ((state || peer) && Depot.IsLoaded)
@@ -383,7 +433,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
 		await QuietOrLoudAsync(quiet, "Reading status", async () =>
 		{
-			var status = await Call<StatusDto>("ws.status", new { local });
+			// The tree of this machine's files lists every one, so while it shows, one scan serves it and Changes both.
+			// It never asks the server for more than a refresh without it would: what that writes to the workspace's
+			// state would set off the next refresh, and that the one after.
+			var all = ShowsWorkspaceFiles;
+			var seen = all == mbMarkIsOfAll && (!all || Files.IsLoaded) ? mStatusMark : "";
+			var status = await Call<StatusDto>("ws.status", new { local, all, seen });
 			mLastRefresh = DateTime.UtcNow;
 			Name = status.Name;
 			Stream = status.Stream;
@@ -391,6 +446,26 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			BaseChange = status.BaseChange;
 			IsOffline = status.Offline;
 			OfflineReason = status.OfflineReason;
+			Files.IsStale &= !all;
+
+			if (status.Same)
+			{
+				IsLoaded = true;
+				return;
+			}
+
+			mStatusMark = status.Mark;
+			mbMarkIsOfAll = all;
+
+			if (all)
+			{
+				await Files.ApplyAsync(status);
+				status = status with { Files = [.. (status.Files ?? []).Where(file => file.State != "unchanged")] };
+			}
+			else
+			{
+				Files.IsStale = true;
+			}
 
 			var signature = Signature(status);
 
@@ -465,15 +540,66 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		await LoadTabAsync(force: true);
 	}
 
-	/// <summary>After an operation that changed files: status, and the files tab when it is loaded.</summary>
+	/// <summary>Takes note of the newest change on the server, as the history read it.</summary>
+	public void NoteNewest(ulong change) => mNewestChange = Math.Max(mNewestChange, change);
+
+	/// <summary>Asks for the server's newest change, which costs next to nothing, and when someone has submitted since,
+	/// reads again what shows the stream as the server has it.</summary>
+	private async Task CheckRemoteAsync()
+	{
+		if (mbCheckingRemote || !IsCurrent || !IsLoaded)
+		{
+			return;
+		}
+
+		mbCheckingRemote = true;
+
+		try
+		{
+			var newest = (await Look<LogDto>("history", "ws.log", new { max = 1 })).Changes?.FirstOrDefault()?.Change ?? 0;
+
+			var is_first = mNewestChange == 0;
+
+			if (newest <= mNewestChange)
+			{
+				return;
+			}
+
+			mNewestChange = newest;
+
+			if (is_first)
+			{
+				return;
+			}
+
+			History.IsStale = true;
+			Depot.IsStale = true;
+
+			if (IsHistoryTab && History.NeedsLoad)
+			{
+				await History.LoadAsync(quiet: true);
+			}
+
+			if (ShowsDepot && Depot.IsLoaded)
+			{
+				await Depot.LoadAsync(quiet: true);
+			}
+		}
+		catch (CoreException)
+		{
+			// The server is away; the next check tries again.
+		}
+		finally
+		{
+			mbCheckingRemote = false;
+		}
+	}
+
+	/// <summary>After an operation that changed files: status, with the file tree when it shows, and what else is on
+	/// screen.</summary>
 	public async Task AfterChangeAsync()
 	{
 		await RefreshStatusAsync(quiet: true);
-
-		if (Files.IsLoaded)
-		{
-			await Files.LoadAsync(quiet: true);
-		}
 
 		if (Depot.IsLoaded)
 		{
@@ -672,10 +798,15 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		_ = Diff.LoadLocalAsync(this, file);
 	}
 
-	/// <summary>A file from a submitted change, in the panel against the revision before it, and selected in the tree.</summary>
-	public void InspectRevision(FileRecordDto file)
+	/// <summary>A file from a submitted change, in the panel against the revision before it, and with reveal selected in the
+	/// tree.</summary>
+	public void InspectRevision(FileRecordDto file, bool reveal = true)
 	{
-		RevealInTree(file.Path);
+		if (reveal)
+		{
+			RevealInTree(file.Path);
+		}
+
 		var key = $"{file.Path}@{file.Change}";
 
 		if (ShowsDiff && mInspectedFrom == "history" && mInspectedKey == key)
@@ -760,6 +891,18 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		}
 	}
 
+	/// <summary>A file or folder picked in a tree. A click brings up its history, and picking it another way, as with the
+	/// arrow keys, keeps the history to it when that is what's showing. A file is shown whole in the panel too.</summary>
+	public void Pick(TreeRow row, bool depot, bool clicked)
+	{
+		PreviewFile(row, depot, row.Size);
+
+		if (clicked || IsHistoryTab)
+		{
+			History.ShowPath(row.HistoryPath, row.IsFolder);
+		}
+	}
+
 	/// <summary>A whole file from a tree: as it is on disk from the workspace tree, at head from the depot tree.</summary>
 	public void PreviewFile(TreeRow row, bool depot, ulong size = 0)
 	{
@@ -776,7 +919,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		}
 
 		Show("preview", from, row.Path, depot ? $"Depot · the newest revision in {Stream}" : "Workspace · the file on disk", depot ? "\uE968" : "\uE80F");
-		_ = Preview.LoadAsync(row.Path, depot, row.Kind, row.Label, size);
+		_ = Preview.LoadAsync(row.Path, depot, row.Kind, row.Label, size, change: row.Change);
 	}
 
 	private void Show(string what, string from, string key, string caption, string icon)

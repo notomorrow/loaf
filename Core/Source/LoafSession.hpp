@@ -15,7 +15,9 @@ namespace CR::Loaf {
 /// Who a session acts for, read from its key.
 /// - App : the machine's own state, "app": credentials, workspace folders on disk
 /// - Server : one server, "server:host:port", with a connection bound to no workspace
-/// - Workspace : one workspace on this machine, "ws:<root>", owning it and a connection bound to it
+/// - Workspace : one workspace on this machine, "ws:<root>", owning it and a connection bound to it. "ws+<lane>:<root>"
+///   is a further session over the same workspace, with a worker and a connection of its own, so what it is asked
+///   doesn't wait for a scan or a sync in the others. A lane only reads
 enum class ESessionKind : uint8
 {
 	App,

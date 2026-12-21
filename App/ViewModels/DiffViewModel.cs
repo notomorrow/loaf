@@ -12,6 +12,7 @@ public sealed partial class DiffViewModel : ViewModelBase
 	private const int kMaxText = 48 << 20;
 
 	private int mRequest;
+	private CancellationTokenSource mWork = new();
 
 	/// <summary>The two versions shown, or null when there is only a message.</summary>
 	[ObservableProperty]
@@ -47,6 +48,7 @@ public sealed partial class DiffViewModel : ViewModelBase
 	public void Clear()
 	{
 		mRequest++;
+		mWork.Cancel();
 		Content = null;
 		Title = "";
 		Subtitle = "";
@@ -63,7 +65,7 @@ public sealed partial class DiffViewModel : ViewModelBase
 	/// <summary>The local file against its opened base or have revision.</summary>
 	public Task LoadLocalAsync(WorkspaceViewModel workspace, FileRow file) =>
 		LoadAsync(file.FileName, file.Folder.Length > 0 ? file.Folder : "workspace root", file.Kind, file.Label,
-			() => workspace.Versions.CompareLocalAsync(file.Status), "No differences from the base revision.");
+			cancel => workspace.Versions.CompareLocalAsync(file.Status, cancel), "No differences from the base revision.");
 
 	/// <summary>A submitted revision against the one before it. A file the change made is shown whole as added, and one
 	/// it deleted whole as removed, since there is no revision on the other side to compare.</summary>
@@ -71,12 +73,16 @@ public sealed partial class DiffViewModel : ViewModelBase
 	{
 		var folder = Fmt.Folder(file.Path);
 		return LoadAsync(Fmt.FileName(file.Path), $"{(folder.Length > 0 ? folder : "root")} · @{file.Change}", Fmt.ActionKind(file.Action), Fmt.ActionLabel(file.Action),
-			() => workspace.Versions.CompareRevisionAsync(file), "This change left the file's content as it was.");
+			cancel => workspace.Versions.CompareRevisionAsync(file, cancel), "This change left the file's content as it was.");
 	}
 
-	private async Task LoadAsync(string title, string subtitle, string kind, string label, Func<Task<DiffRequest>> read, string same)
+	private async Task LoadAsync(string title, string subtitle, string kind, string label, Func<CancellationToken, Task<DiffRequest>> read, string same)
 	{
 		var request = ++mRequest;
+
+		// One that was asked for before and hasn't come yet isn't wanted any more, so it doesn't hold this one up.
+		mWork.Cancel();
+		mWork = new CancellationTokenSource();
 		Title = title;
 		Subtitle = subtitle;
 		Kind = kind;
@@ -86,7 +92,7 @@ public sealed partial class DiffViewModel : ViewModelBase
 
 		try
 		{
-			var content = await read();
+			var content = await read(mWork.Token);
 
 			if (request != mRequest)
 			{
@@ -105,16 +111,25 @@ public sealed partial class DiffViewModel : ViewModelBase
 			{
 				ShowText(request, $"This file is too large to compare here: {Fmt.Bytes((ulong)right.Bytes.Length)}.", "\uE8A5");
 			}
-			else if (left.Text.ReplaceLineEndings("\n") == right.Text.ReplaceLineEndings("\n"))
+			else if (await Task.Run(() => left.Text.ReplaceLineEndings("\n") == right.Text.ReplaceLineEndings("\n")))
 			{
 				ShowText(request, same, "\uE73E");
 			}
 			else
 			{
+				if (request != mRequest)
+				{
+					return;
+				}
+
 				// The panel only shows it; a window of its own is for editing.
 				Content = content with { Editable = false };
 				IsLoading = false;
 			}
+		}
+		catch (OperationCanceledException)
+		{
+			// Another file was asked for.
 		}
 		catch (Exception exception) when (exception is CoreException or IOException or UnauthorizedAccessException)
 		{

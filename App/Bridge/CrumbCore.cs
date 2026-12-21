@@ -270,4 +270,8 @@ public static class Sessions
 	public const string App = "app";
 	public static string Server(string address) => $"server:{address}";
 	public static string Workspace(string root) => $"ws:{root}";
+
+	/// <summary>Another session over a workspace, with its own worker and connection, for reading what shouldn't wait for
+	/// the scans and syncs in the first one.</summary>
+	public static string Lane(string root, string lane) => $"ws+{lane}:{root}";
 }

@@ -166,6 +166,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
 		var settings = Settings.Load();
 		IsDark = settings.Theme != "light";
+		Grammars.WarmUp(IsDark);
 		IsSidebarOpen = settings.SidebarOpen;
 		Host?.ApplyTheme(IsDark);
 		_ = WatchForUpdatesAsync();
@@ -372,7 +373,11 @@ public sealed partial class MainViewModel : ViewModelBase
 
 		Settings.Current.Workspaces.RemoveAll(root => SamePath(root, node.Root));
 		Settings.Save();
-		mWorkspacePages.Remove(node.Root);
+
+		if (mWorkspacePages.Remove(node.Root, out var page))
+		{
+			page.Close();
+		}
 
 		if (mWatchers.Remove(node.Root, out var watcher))
 		{
@@ -383,6 +388,22 @@ public sealed partial class MainViewModel : ViewModelBase
 		{
 			Page = mWelcome;
 			SelectedNode = null;
+		}
+	}
+
+	/// <summary>Stops watching the workspaces and gives up on what their pages are reading, before the window goes.</summary>
+	public void Close()
+	{
+		foreach (var watcher in mWatchers.Values)
+		{
+			watcher.Dispose();
+		}
+
+		mWatchers.Clear();
+
+		foreach (var page in mWorkspacePages.Values)
+		{
+			page.Close();
 		}
 	}
 

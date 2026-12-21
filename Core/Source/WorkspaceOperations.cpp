@@ -4,7 +4,6 @@
 
 #include <Core/Containers/HashMap.hpp>
 #include <Core/Format.hpp>
-#include <Core/IO/File.hpp>
 #include <Crumb/Client/AddFiles.hpp>
 #include <Crumb/Client/CheckoutFiles.hpp>
 #include <Crumb/Client/DeleteFiles.hpp>
@@ -15,7 +14,6 @@
 #include <Crumb/Client/ListOpened.hpp>
 #include <Crumb/Client/MoveFiles.hpp>
 #include <Crumb/Client/PendingChanges.hpp>
-#include <Crumb/Client/PrintFile.hpp>
 #include <Crumb/Client/ReconcileFiles.hpp>
 #include <Crumb/Client/ResolveFiles.hpp>
 #include <Crumb/Client/RevertFiles.hpp>
@@ -101,9 +99,78 @@ ClientResult<JSONValue> GetInfo(OperationContext& context)
 	return JSONValue(std::move(data));
 }
 
+/// A number that changes whenever anything a status shows does, so a caller that has it already needn't be sent it again.
+class StatusMark
+{
+public:
+	void Add(StringView text)
+	{
+		for (const char character : text)
+		{
+			AddByte(static_cast<uint8>(character));
+		}
+
+		AddByte(0xFF);
+	}
+
+	void Add(uint64 number)
+	{
+		for (uint32 shift = 0; shift < 64; shift += 8)
+		{
+			AddByte(static_cast<uint8>(number >> shift));
+		}
+	}
+
+	void Add(const WorkspaceFileStatus& file)
+	{
+		Add(file.StreamPath.View());
+		Add(static_cast<uint64>(file.State));
+		Add((file.bOnDisk ? 1ull : 0) | (file.bDiffersFromBase ? 2 : 0) | (file.bNeedsResolve ? 4 : 0) | (file.bBadName ? 8 : 0));
+		Add(file.Size);
+		Add(file.MoveSource.View());
+		Add(file.MoveTarget.View());
+		Add(file.Have.HasValue() ? static_cast<uint64>(file.Have->Change) : 0);
+
+		if (file.Opened.HasValue())
+		{
+			const OpenedRow& opened = *file.Opened;
+			Add(static_cast<uint64>(opened.Action));
+			Add(static_cast<uint64>(opened.BaseChange));
+			Add(static_cast<uint64>(opened.PendingChange));
+			Add(static_cast<uint64>(opened.HeadChange));
+			Add((opened.bLocked ? 1ull : 0) | (opened.bNeedsResolve ? 2 : 0));
+			Add(opened.MoveSource.View());
+			Add(opened.MoveTarget.View());
+			Add(Format("{}", opened.Type).View());
+		}
+	}
+
+	void Add(const PendingChangeRecord& change)
+	{
+		Add(static_cast<uint64>(change.Change));
+		Add(static_cast<uint64>(change.OpenedCount));
+		Add(change.Description.View());
+	}
+
+	String ToText() const
+	{
+		return Format("{}", mHash);
+	}
+
+private:
+	void AddByte(uint8 byte)
+	{
+		mHash = (mHash ^ byte) * 1099511628211ull;
+	}
+
+	uint64 mHash = 14695981039346656037ull;
+};
+
 /// Status of every file, or with all of every file the workspace has, and the numbered pending changes. Works offline
 /// from the opened copy when the server can't be reached. With local, the opened copy isn't refreshed from the server
 /// first, so the call writes nothing to the workspace's state: what a refresh made by watching that state must do.
+/// "seen" is the mark of the status the caller has; when nothing changed since, it is told so in "same" and sent no
+/// files.
 ClientResult<JSONValue> GetWorkspaceStatus(OperationContext& context)
 {
 	Workspace& workspace = GetWorkspace(context);
@@ -136,6 +203,7 @@ ClientResult<JSONValue> GetWorkspaceStatus(OperationContext& context)
 	CR_TRY_ASSIGN(const ChangeId base, FromLocal(workspace.GetHaveList().GetBaseChange()));
 
 	JSONArray changes;
+	Array<PendingChangeRecord> pending_changes;
 
 	if (!offline)
 	{
@@ -146,7 +214,9 @@ ClientResult<JSONValue> GetWorkspaceStatus(OperationContext& context)
 
 		if (pending)
 		{
-			for (const PendingChangeRecord& record : *pending)
+			pending_changes = std::move(*pending);
+
+			for (const PendingChangeRecord& record : pending_changes)
 			{
 				changes.PushBack(PendingChangeToJson(record));
 			}
@@ -158,12 +228,31 @@ ClientResult<JSONValue> GetWorkspaceStatus(OperationContext& context)
 		}
 	}
 
-	JSONArray files;
-	files.Reserve(scan->Files.Size());
+	StatusMark mark;
+	mark.Add(static_cast<uint64>(options.bIncludeUnchanged));
 
 	for (const WorkspaceFileStatus& file : scan->Files)
 	{
-		files.PushBack(FileStatusToJson(file));
+		mark.Add(file);
+	}
+
+	for (const PendingChangeRecord& change : pending_changes)
+	{
+		mark.Add(change);
+	}
+
+	const String mark_text = mark.ToText();
+	const bool same = context.Arg("seen").ToString() == mark_text;
+	JSONArray files;
+
+	if (!same)
+	{
+		files.Reserve(scan->Files.Size());
+
+		for (const WorkspaceFileStatus& file : scan->Files)
+		{
+			files.PushBack(FileStatusToJson(file));
+		}
 	}
 
 	if (!options.bIncludeUnchanged)
@@ -180,62 +269,12 @@ ClientResult<JSONValue> GetWorkspaceStatus(OperationContext& context)
 	data.Set("offline", JSONValue(offline));
 	data.Set("offlineReason", JSONValue(offline_reason.View()));
 	data.Set("all", JSONValue(options.bIncludeUnchanged));
+	data.Set("mark", JSONValue(mark_text));
+	data.Set("same", JSONValue(same));
 	data.Set("onDisk", JSONValue(scan->NumOnDisk));
 	data.Set("hashed", JSONValue(scan->NumHashed));
 	data.Set("files", JSONValue(std::move(files)));
 	data.Set("changes", JSONValue(std::move(changes)));
-
-	return JSONValue(std::move(data));
-}
-
-/// The stream's changes that touched the paths, newest first.
-ClientResult<JSONValue> GetWorkspaceLog(OperationContext& context)
-{
-	Workspace& workspace = GetWorkspace(context);
-	const Array<String> paths = ReadStrings(context.Arg("paths"));
-	LogOptions options;
-	options.Paths = AsSpan(paths);
-	options.MaxChanges = context.Arg("max").ToUInt32(500);
-	CR_TRY_ASSIGN(
-		const Array<ChangeRecord> changes,
-		context.pSession->WithConnection<Array<ChangeRecord>>([&](Connection& connection) {
-			return GetLog(workspace, connection, options);
-		}));
-
-	JSONArray array;
-	array.Reserve(changes.Size());
-
-	for (const ChangeRecord& change : changes)
-	{
-		array.PushBack(ChangeRecordToJson(change));
-	}
-
-	JSONObject data;
-	data.Set("changes", JSONValue(std::move(array)));
-
-	return JSONValue(std::move(data));
-}
-
-ClientResult<JSONValue> DescribeWorkspaceChange(OperationContext& context)
-{
-	const ChangeId change = ChangeId(context.Arg("change").ToUInt64());
-	CR_TRY_ASSIGN(
-		const ChangeDescription description,
-		context.pSession->WithConnection<ChangeDescription>([&](Connection& connection) {
-			return DescribeChange(connection, change);
-		}));
-
-	JSONArray files;
-	files.Reserve(description.Files.Size());
-
-	for (const FileRecord& file : description.Files)
-	{
-		files.PushBack(FileRecordToJson(file));
-	}
-
-	JSONObject data;
-	data.Set("change", ChangeRecordToJson(description.Change));
-	data.Set("files", JSONValue(std::move(files)));
 
 	return JSONValue(std::move(data));
 }
@@ -308,81 +347,6 @@ ClientResult<JSONValue> DiffWorkspaceFile(OperationContext& context)
 	data.Set("files", JSONValue(std::move(files)));
 	data.Set("text", JSONValue(std::move(text)));
 	data.Set("truncated", JSONValue(truncated));
-
-	return JSONValue(std::move(data));
-}
-
-/// One revision's content: as text when it is a Text file, up to kMaxTextBytes, or every byte of it written to the
-/// local file "to" names, which is how a preview gets an image or a model. "change" names the revision; without it,
-/// "head" reads the stream's newest and otherwise the workspace's #have.
-ClientResult<JSONValue> PrintWorkspaceFile(OperationContext& context)
-{
-	Workspace& workspace = GetWorkspace(context);
-	const String path = context.Arg("path").ToString();
-	const uint64 change = context.Arg("change").ToUInt64(0);
-	const bool head = context.Arg("head").ToBool(false);
-	const String to = context.Arg("to").ToString();
-	const String spec = change > 0 ? Format("{}@{}", path, change) : Format("{}#{}", path, head ? "head" : "have");
-
-	String text;
-	uint64 total = 0;
-	File output;
-	const auto sink = [&](ConstByteView bytes) -> Result<> {
-		total += bytes.Size();
-
-		if (!to.IsEmpty())
-		{
-			if (!output.IsFileOpen())
-			{
-				CR_TRY(output.Open(to.View(), File::EModType::Write, File::EDataType::Binary));
-			}
-
-			return output.WriteRaw(bytes.Data(), bytes.Size());
-		}
-
-		if (text.Size() + bytes.Size() <= kMaxTextBytes)
-		{
-			text.Append(StringView(reinterpret_cast<const char*>(bytes.Data()), bytes.Size()));
-		}
-
-		return {};
-	};
-
-	CR_TRY_ASSIGN(
-		const PrintedFile printed,
-		context.pSession->WithConnection<PrintedFile>([&](Connection& connection) {
-			text.Clear();
-			total = 0;
-
-			// A second try writes the file from its start again.
-			if (output.IsFileOpen())
-			{
-				static_cast<void>(output.Close());
-			}
-
-			return PrintFile(&workspace, connection, spec.View(), StringView(), nullptr, sink);
-		}));
-
-	if (!to.IsEmpty())
-	{
-		// An empty revision never reached the sink, but the caller still expects the file.
-		if (!output.IsFileOpen())
-		{
-			CR_TRY(output.Open(to.View(), File::EModType::Write, File::EDataType::Binary));
-		}
-
-		CR_TRY(output.Close());
-	}
-
-	const bool is_text = printed.File.Type.Base == EFileTypeBase::Text;
-
-	JSONObject data;
-	data.Set("file", FileRecordToJson(printed.File));
-	data.Set("text", JSONValue(is_text && to.IsEmpty() ? std::move(text) : String()));
-	data.Set("binary", JSONValue(!is_text));
-	data.Set("size", JSONValue(total));
-	data.Set("truncated", JSONValue(is_text && to.IsEmpty() && total > kMaxTextBytes));
-	data.Set("saved", JSONValue(to.IsEmpty() ? String() : to));
 
 	return JSONValue(std::move(data));
 }
@@ -838,12 +802,9 @@ ClientResult<JSONValue> ListWorkspaceOpened(OperationContext& context)
 }
 
 constexpr OperationEntry kWorkspaceOperations[] = {
-	{"ws.info", ESessionKind::Workspace, &GetInfo},
-	{"ws.status", ESessionKind::Workspace, &GetWorkspaceStatus},
-	{"ws.log", ESessionKind::Workspace, &GetWorkspaceLog},
-	{"ws.describe", ESessionKind::Workspace, &DescribeWorkspaceChange},
-	{"ws.diff", ESessionKind::Workspace, &DiffWorkspaceFile},
-	{"ws.print", ESessionKind::Workspace, &PrintWorkspaceFile},
+	{"ws.info", ESessionKind::Workspace, &GetInfo, true},
+	{"ws.status", ESessionKind::Workspace, &GetWorkspaceStatus, true},
+	{"ws.diff", ESessionKind::Workspace, &DiffWorkspaceFile, true},
 	{"ws.sync", ESessionKind::Workspace, &SyncWorkspace},
 	{"ws.submit", ESessionKind::Workspace, &SubmitWorkspace},
 	{"ws.checkout", ESessionKind::Workspace, &CheckoutWorkspaceFiles},
@@ -859,8 +820,8 @@ constexpr OperationEntry kWorkspaceOperations[] = {
 	{"ws.change.new", ESessionKind::Workspace, &CreateChange},
 	{"ws.change.edit", ESessionKind::Workspace, &EditChange},
 	{"ws.change.delete", ESessionKind::Workspace, &DeleteChange},
-	{"ws.opened", ESessionKind::Workspace, &ListWorkspaceOpened},
-	{"ws.depot", ESessionKind::Workspace, &ListDepotFiles},
+	{"ws.opened", ESessionKind::Workspace, &ListWorkspaceOpened, true},
+	{"ws.depot", ESessionKind::Workspace, &ListDepotFiles, true},
 };
 
 } // namespace

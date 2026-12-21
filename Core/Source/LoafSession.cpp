@@ -13,6 +13,7 @@ namespace {
 constexpr StringView kAppKey = "app";
 constexpr StringView kServerPrefix = "server:";
 constexpr StringView kWorkspacePrefix = "ws:";
+constexpr StringView kWorkspaceLanePrefix = "ws+";
 
 } // namespace
 
@@ -68,7 +69,19 @@ Result<ESessionKind> ParseSessionKey(StringView key, StringView& out_target)
 		return ESessionKind::Workspace;
 	}
 
-	return CR_MAKE_ERROR("'{}' is not a session: use app, server:host:port or ws:<root>", key);
+	if (key.StartsWith(kWorkspaceLanePrefix))
+	{
+		const size_t colon = key.Find(':');
+
+		if (colon != kInvalidIndex && colon > kWorkspaceLanePrefix.Size() && colon + 1 < key.Size())
+		{
+			out_target = key.Substring(colon + 1);
+
+			return ESessionKind::Workspace;
+		}
+	}
+
+	return CR_MAKE_ERROR("'{}' is not a session: use app, server:host:port, ws:<root> or ws+<lane>:<root>", key);
 }
 
 Session::Session(StringView key, ESessionKind kind, StringView target, uint32 index)

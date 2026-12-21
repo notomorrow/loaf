@@ -35,6 +35,9 @@ public static class Grammars
 	public static string? LanguageName(string scope) =>
 		scope.Length == 0 ? null : sNames.Value.TryGetValue(scope, out var name) ? name : null;
 
+	/// <summary>Reads what the first file shown would otherwise wait for.</summary>
+	public static void WarmUp(bool dark) => Task.Run(() => RegistryFor(dark));
+
 	private static RegistryOptions Load()
 	{
 		var registry = new RegistryOptions(ThemeName.DarkPlus);

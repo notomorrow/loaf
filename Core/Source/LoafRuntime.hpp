@@ -8,6 +8,8 @@
 #include <Core/Threads/SpinLock.hpp>
 #include <Core/Types.hpp>
 
+#include <atomic>
+
 namespace CR {
 
 class TaskSystem;
@@ -42,6 +44,12 @@ public:
 	/// True when the request was asked to stop.
 	bool IsCancelled(uint64 id) const;
 
+	/// True once the front end is closing, when only what changes something is still run.
+	CR_FORCEINLINE bool IsStopping() const
+	{
+		return mbStopping.load(std::memory_order_acquire);
+	}
+
 	/// Forgets that a finished request was asked to stop.
 	void ForgetCancel(uint64 id);
 
@@ -62,6 +70,7 @@ private:
 	WakeFunction mWake = nullptr;
 	void* mpWakeUser = nullptr;
 	UniquePtr<TaskSystem> mpTasks;
+	std::atomic<bool> mbStopping = false;
 
 	SpinLock mSessionsLock;
 	Array<UniquePtr<Session>> mSessions;

@@ -221,7 +221,7 @@
                         <TextBlock Classes="caption k-warning" Text="Offline: status from the local copy" FontWeight="Medium" />
                       </StackPanel>
                     </Border>
-                    <ProgressBar IsIndeterminate="True" Width="40" Height="3" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
+                    <v:BusyBar Width="40" Height="3" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Button Classes="subtle" Padding="9,3" Command="{Binding ReconcileCommand}" ToolTip.Tip="Open files that changed outside Crumb">
@@ -439,7 +439,7 @@
               <TextBlock Classes="caption k-accent" Text="{Binding UpdateVersion, StringFormat='Restart for Loaf {0}'}" FontWeight="SemiBold" />
             </StackPanel>
           </Button>
-          <ProgressBar IsIndeterminate="True" Width="60" Height="3" MinWidth="0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+          <v:BusyBar Width="60" Height="3" MinWidth="0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
           <TextBlock Classes="caption muted" Text="{Binding Activity}" VerticalAlignment="Center" />
           <Button Classes="tool" Padding="8,2" Command="{Binding ToggleLogCommand}" ToolTip.Tip="Activity log (Ctrl+`)">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -536,7 +536,7 @@
             </StackPanel>
           </Border>
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <ProgressBar IsIndeterminate="True" Width="80" Height="3" MinWidth="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+            <v:BusyBar Width="80" Height="3" MinWidth="0" HorizontalAlignment="Left" VerticalAlignment="Center"
                          IsVisible="{Binding Dialog.IsWorking, FallbackValue=False}" />
             <Button Grid.Column="1" Classes="ghost" Content="Cancel" Command="{Binding Dialog.CancelCommand, FallbackValue={x:Null}}" />
             <Button Grid.Column="2" Classes="accent" Classes.danger="{Binding Dialog.IsDanger, FallbackValue=False}" MinWidth="96"

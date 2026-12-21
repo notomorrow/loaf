@@ -140,7 +140,7 @@
           </Button>
         </StackPanel>
 
-        <ProgressBar IsIndeterminate="True" Height="2" MinWidth="0" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+        <v:BusyBar Height="2" MinWidth="0" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
       </Panel>
     </Border>
   </Grid>

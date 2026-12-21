@@ -22,6 +22,7 @@ class Runtime;
 /// - Id : the request's id
 /// - Op : the operation's name
 /// - Args : the request's args, an object or undefined
+/// - bOnlyReads : the operation changes nothing, as its entry says
 /// - Lines : the lines the matching crumb command would print, filled by the operation
 struct OperationContext
 {
@@ -30,6 +31,7 @@ struct OperationContext
 	uint64 Id = 0;
 	StringView Op;
 	const JSONValue* pArgs = nullptr;
+	bool bOnlyReads = false;
 	Array<Cli::OutputLine> Lines;
 
 	CR_FORCEINLINE const JSONValue& Arg(StringView name) const
@@ -40,7 +42,7 @@ struct OperationContext
 	/// Sends a progress event for the request.
 	void Progress(JSONObject progress) const;
 
-	/// True when the front end asked the request to stop.
+	/// True when the front end asked the request to stop, or is closing and the request only reads.
 	bool IsCancelled() const;
 
 	/// Appends lines to Lines.
@@ -54,16 +56,19 @@ using OperationFunction = ClientResult<JSONValue> (*)(OperationContext& context)
 /// - Name : what a request's op names it, such as ws.status
 /// - Kind : the kind of session it runs in
 /// - Function : what runs it
+/// - bOnlyReads : it changes nothing, here or on the server, so there is no need to finish it when Loaf closes
 struct OperationEntry
 {
 	StringView Name;
 	ESessionKind Kind = ESessionKind::App;
 	OperationFunction Function = nullptr;
+	bool bOnlyReads = false;
 };
 
 Span<const OperationEntry> GetAppOperations();
 Span<const OperationEntry> GetServerOperations();
 Span<const OperationEntry> GetWorkspaceOperations();
+Span<const OperationEntry> GetHistoryOperations();
 
 /// Returns the operation named name, or nullptr.
 const OperationEntry* FindOperation(StringView name);

@@ -10,7 +10,8 @@ using Loaf.Views;
 namespace Loaf.Ui.Tests;
 
 /// <summary>Comparing and resolving files of a real workspace, against a server of the tests' own.</summary>
-public sealed class WorkspaceTests(Sandbox sandbox) : IClassFixture<Sandbox>
+[Collection(Sandbox.kName)]
+public sealed class WorkspaceTests(Sandbox sandbox)
 {
 	static WorkspaceTests() => Environment.SetEnvironmentVariable("LOAF_EXE", Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../App/bin/Release/net10.0/Loaf.exe")));
 

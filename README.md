@@ -96,6 +96,8 @@ starts over.
 
 ## Looking at files
 
+- **Click a file or folder** in either tree to see its history. A renamed file's goes back past the rename. The arrow
+  beside a folder, or a double click, opens it; the arrow keys walk the tree, and the History tab follows while it shows.
 - **A file in Changes or History** opens its diff in the right-hand panel, and is selected in the file tree on the
   left, so you can see where it lives.
 - **A file in the Workspace or Depot tree** opens whole: the Workspace tree shows it as it is on disk, the Depot tree
@@ -111,6 +113,9 @@ merge window instead.
 
 The servers sidebar is hidden to give the lists the room. The back arrow beside a workspace's name, or Alt+Home, goes
 to the start screen, which lists every server and its workspaces; Ctrl+Shift+B brings the sidebar back.
+
+History lists what the server has. **Greyed changes** are the ones your workspace doesn't have yet, which Get latest
+brings in; after syncing only some files, a change stays grey until all of its files are here.
 
 ## Comparing and merging
 
@@ -148,6 +153,8 @@ What the merge does by itself:
 | F8, Shift F8 | Next and previous change; in a merge, conflict |
 | Alt Down, Alt Up | Next and previous change of any kind |
 | Ctrl \\ | Split or unified |
+| Shift Alt and the arrows | Pick a column, to type on several lines at once |
+| Shift Alt click, Alt drag | The same with the mouse, from the caret to the click or over what is dragged |
 | Ctrl F | Find |
 | Ctrl S | Save |
 | Esc | Close |
@@ -201,8 +208,14 @@ local status that writes nothing, so a refresh never sets off another. A refresh
 screen alone. When one workspace's state changes, the other open workspaces on the same stream refresh their history
 and team views, which is how a submit made in another workspace on this machine appears at once.
 
-Changes made on other machines arrive when the window regains focus, after any operation, and on F5. Crumb has no
-change feed yet for pushing them sooner.
+Crumb has no change feed yet for what is submitted on other machines, so the workspace on screen asks for the newest
+change every 20 seconds and when the window regains focus, and reads the history again when there is a new one. Who has
+what open follows on focus, after any operation, and on F5.
+
+History, file contents and the depot listing each have a connection of their own, so a click never waits for a scan or a
+sync, and one that another click has overtaken is given up. While files keep changing, as in a build, the next
+scan waits three times as long as the last one took, up to 5 seconds. `LOAF_SPEED=1 LOAF_DELAY=9 dotnet test Tests/Ui --filter SpeedTests` times all this in a
+workspace of 3,000 files with a server 18 ms away.
 
 ## Keys
 

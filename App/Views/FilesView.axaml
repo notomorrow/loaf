@@ -35,7 +35,7 @@
         <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding SyncSelectionCommand}" ToolTip.Tip="Get latest of the selection">
           <TextBlock Classes="icon" Text="&#xE896;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of the file">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of the file or folder">
           <TextBlock Classes="icon" Text="&#xE81C;" FontSize="13" />
         </Button>
         <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding RevealCommand}" ToolTip.Tip="Show in Explorer">
@@ -52,7 +52,7 @@
       </StackPanel>
     </Grid>
 
-    <ProgressBar Grid.Row="2" IsIndeterminate="True" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="6,0" />
+    <v:BusyBar Grid.Row="2" Height="2" MinWidth="0" IsVisible="{Binding Workspace.IsLoading}" Margin="6,0" />
 
     <ListBox Grid.Row="3" Name="Tree" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
              SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" Padding="4,2">

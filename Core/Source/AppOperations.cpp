@@ -100,11 +100,11 @@ ClientResult<JSONValue> ProbeWorkspace(OperationContext& context)
 }
 
 constexpr OperationEntry kAppOperations[] = {
-	{"app.servers", ESessionKind::App, &ListServers},
+	{"app.servers", ESessionKind::App, &ListServers, true},
 	{"app.login", ESessionKind::App, &LoginServer},
 	{"app.logout", ESessionKind::App, &LogoutServer},
-	{"app.paths", ESessionKind::App, &GetPaths},
-	{"app.probe", ESessionKind::App, &ProbeWorkspace},
+	{"app.paths", ESessionKind::App, &GetPaths, true},
+	{"app.probe", ESessionKind::App, &ProbeWorkspace, true},
 };
 
 } // namespace

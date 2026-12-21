@@ -7,7 +7,7 @@ using Loaf.Services;
 namespace Loaf.ViewModels;
 
 /// <summary>One submitted change in the history list.</summary>
-public sealed class ChangeItem(ChangeDto change)
+public sealed partial class ChangeItem(ChangeDto change) : ObservableObject
 {
 	public ChangeDto Change { get; } = change;
 	public ulong Number { get; } = change.Change;
@@ -19,6 +19,23 @@ public sealed class ChangeItem(ChangeDto change)
 	public string When { get; } = Fmt.Relative(change.Time);
 	public string WhenFull { get; } = Fmt.Full(change.Time);
 	public string Search { get; } = $"{change.Change} {change.User} {change.Workspace} {change.Description}".ToLowerInvariant();
+
+	/// <summary>In one file's history, what the change made of it; otherwise null.</summary>
+	public FileRecordDto? File { get; } = change.File;
+
+	/// <summary>In one file's history, the name it had then, when it has been renamed since.</summary>
+	public string OldName { get; init; } = "";
+
+	public bool HasOldName => OldName.Length > 0;
+
+	/// <summary>False for a change that is on the server but that this workspace hasn't synced, which the list greys.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsAway), nameof(Tip))]
+	public partial bool IsHere { get; set; } = change.Here;
+
+	public bool IsAway => !IsHere;
+
+	public string? Tip => IsAway ? "You don't have this change yet. Get latest brings it in." : null;
 }
 
 /// <summary>A file a change touched.</summary>
@@ -33,11 +50,40 @@ public sealed class ChangeFileItem(FileRecordDto file)
 	public string Detail { get; } = file.Action is "delete" or "movedelete" ? "" : $"{file.Type?.Name ?? "Text"} · {Fmt.Bytes(file.Size)}";
 }
 
-/// <summary>The History tab: the stream's changes, newest first, and the one selected with its files and diffs.</summary>
+/// <summary>
+/// The History tab: the changes of the stream, or of one file or folder in it, newest first, and the one selected with
+/// its files and diffs. It lists what the server has, so changes the workspace hasn't synced yet are there too, greyed.
+/// </summary>
 public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : ViewModelBase
 {
+	/// <summary>The changes read first, which fill the list, and the most it holds, read after them.</summary>
+	private const int kFirstChanges = 80;
+	private const int kMaxChanges = 1000;
+
+	/// <summary>How many changes are checked for being here in one request, so a click between two needn't wait long.</summary>
+	private const int kCheckAtOnce = 8;
+
+	/// <summary>The files and folders whose lists are kept, to show at once when they are clicked again.</summary>
+	private const int kMaxKept = 100;
+
+	/// <summary>The changes whose files are kept. A submitted change never changes.</summary>
+	private const int kMaxDescribed = 500;
+
+	/// <summary>How long what was shown before stays while something new is read, so quick answers don't flicker.</summary>
+	private static readonly TimeSpan sPatience = TimeSpan.FromMilliseconds(120);
+
+	/// <summary>Clicking the same thing again within this long doesn't read it again.</summary>
+	private static readonly TimeSpan sFresh = TimeSpan.FromSeconds(2);
+
+	private readonly Dictionary<string, List<ChangeItem>> mKept = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<ulong, List<ChangeFileItem>> mDescribed = [];
 	private List<ChangeItem> mAll = [];
-	private int mDescribeRequest;
+	private CancellationTokenSource mLoad = new();
+	private CancellationTokenSource mDescribe = new();
+	private DateTime mLoadedAt = DateTime.MinValue;
+	private bool mbLoading;
+	private bool mbArranging;
+	private bool mbOpenNewest;
 
 	public WorkspaceViewModel Workspace { get; } = workspace;
 
@@ -47,12 +93,31 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 	[ObservableProperty]
 	public partial string Filter { get; set; } = "";
 
+	/// <summary>The file or folder whose history is shown, or empty for the whole stream's.</summary>
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(HasPathFilter), nameof(Heading))]
 	public partial string PathFilter { get; set; } = "";
 
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(Heading))]
+	public partial bool IsFolder { get; set; } = true;
+
 	public bool HasPathFilter => PathFilter.Length > 0;
-	public string Heading => HasPathFilter ? $"History of {Fmt.FileName(PathFilter)}" : "History";
+	public string Heading => HasPathFilter ? $"History of {Fmt.FileName(PathFilter)}{(IsFolder ? "/" : "")}" : "History";
+
+	/// <summary>How many of the changes listed the workspace doesn't have yet, said beside the heading.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasAway))]
+	public partial string AwayText { get; set; } = "";
+
+	public bool HasAway => AwayText.Length > 0;
+
+	/// <summary>Why the list is empty, or what went wrong reading it.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasNote))]
+	public partial string Note { get; set; } = "";
+
+	public bool HasNote => Note.Length > 0;
 
 	[ObservableProperty]
 	public partial bool IsLoaded { get; set; }
@@ -61,13 +126,10 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 	public partial bool IsLoading { get; set; }
 
 	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasDetail))]
 	public partial ChangeItem? Selected { get; set; }
 
-	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(HasDetail))]
-	public partial DescribeDto? Detail { get; set; }
-
-	public bool HasDetail => Detail is not null;
+	public bool HasDetail => Selected is not null;
 
 	[ObservableProperty]
 	public partial IReadOnlyList<ChangeFileItem> DetailFiles { get; set; } = [];
@@ -84,99 +146,382 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 	/// <summary>Marked when something changed while the tab was hidden, so it reloads when shown.</summary>
 	public bool IsStale { get; set; }
 
-	public async Task LoadAsync(bool quiet = false)
-	{
-		IsLoading = !quiet;
-		IsStale = false;
+	/// <summary>True when showing the tab should read the list, and nothing is reading it already.</summary>
+	public bool NeedsLoad => (!IsLoaded || IsStale) && !mbLoading;
 
-		try
+	/// <summary>The whole stream's changes as last read, whatever the list shows now.</summary>
+	public IReadOnlyList<ChangeItem> StreamChanges => HasPathFilter ? mKept.GetValueOrDefault("", []) : mAll;
+
+	private string Key => HasPathFilter && IsFolder ? PathFilter + "/" : PathFilter;
+
+	/// <summary>Shows the changes to one file, or to anything under one folder, on the History tab.</summary>
+	/// <param name="open_newest">Also opens what the newest change did to the file in the panel.</param>
+	public void ShowPath(string path, bool folder, bool open_newest = false)
+	{
+		path = path.TrimEnd('/');
+		folder |= path.Length == 0;
+		mbOpenNewest = open_newest;
+
+		if (path != PathFilter || folder != IsFolder)
 		{
-			await Workspace.QuietOrLoudAsync(quiet, "Reading history", async () =>
+			Keep();
+			IsFolder = folder;
+			PathFilter = path;
+			Note = "";
+
+			// Words typed to search another list would hide this one's changes.
+			mbArranging = true;
+			Filter = "";
+			mbArranging = false;
+
+			IsLoaded = mKept.TryGetValue(Key, out var kept);
+
+			if (kept is not null)
 			{
-				var paths = HasPathFilter ? new[] { PathFilter } : [];
-				var log = await Workspace.Call<LogDto>("ws.log", new { max = 1000, paths });
-				mAll = [.. (log.Changes ?? []).Select(change => new ChangeItem(change))];
-				ApplyFilter();
-				IsLoaded = true;
+				mAll = kept;
+				Arrange();
+			}
 
-				var keep = Selected?.Number;
-				Selected = Changes.FirstOrDefault(change => change.Number == keep) ?? Changes.FirstOrDefault();
-			}, "Couldn't read the history");
+			_ = LoadAsync(quiet: kept is not null);
 		}
-		finally
+		else if (!mbLoading && (IsStale || DateTime.UtcNow - mLoadedAt > sFresh))
 		{
-			IsLoading = false;
+			_ = LoadAsync(quiet: IsLoaded);
 		}
+		else if (open_newest && !mbLoading)
+		{
+			OpenNewest();
+		}
+
+		Workspace.Tab = "history";
 	}
 
-	partial void OnFilterChanged(string value) => ApplyFilter();
-
-	private void ApplyFilter()
+	/// <summary>Gives up on what is being read.</summary>
+	public void Close()
 	{
-		var words = Filter.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => word.TrimStart('#')).ToArray();
-		Changes = words.Length == 0 ? mAll : mAll.Where(change => words.All(change.Search.Contains)).ToList();
+		mLoad.Cancel();
+		mDescribe.Cancel();
 	}
 
-	partial void OnSelectedChanged(ChangeItem? value) => _ = DescribeAsync(value);
-
-	private async Task DescribeAsync(ChangeItem? item)
+	/// <summary>Shows the whole stream's changes with one of them selected.</summary>
+	public void ShowChange(ulong number)
 	{
-		var request = ++mDescribeRequest;
+		ShowPath("", folder: true);
+		Selected = Changes.FirstOrDefault(change => change.Number == number) ?? Selected;
+	}
 
-		if (item is null)
+	private void Keep()
+	{
+		if (!IsLoaded)
 		{
-			Detail = null;
-			DetailFiles = [];
 			return;
 		}
 
+		if (mKept.Count >= kMaxKept)
+		{
+			var stream = mKept.GetValueOrDefault("");
+			mKept.Clear();
+
+			if (stream is not null)
+			{
+				mKept[""] = stream;
+			}
+		}
+
+		mKept[Key] = mAll;
+	}
+
+	/// <summary>Reads the list. Asking again gives up on what was being read before, so the last click wins.</summary>
+	public async Task LoadAsync(bool quiet = false)
+	{
+		mLoad.Cancel();
+		var load = mLoad = new CancellationTokenSource();
+		var cancel = load.Token;
+		var (path, folder) = (PathFilter, IsFolder);
+		mbLoading = true;
+		IsStale = false;
+		IsLoading = !quiet;
+
+		if (!quiet && !IsLoaded)
+		{
+			_ = ClearIfSlowAsync(cancel);
+		}
+
 		try
 		{
-			var detail = await Workspace.Call<DescribeDto>("ws.describe", new { change = item.Number });
+			var first = await Workspace.Look<LogDto>("history", "ws.log", new { path, folder, max = kFirstChanges }, cancel);
 
-			if (request != mDescribeRequest)
+			if (cancel.IsCancellationRequested)
 			{
 				return;
 			}
 
-			Detail = detail;
-			DetailWhen = $"{Fmt.Full(detail.Change?.Time ?? 0)} · {detail.Change?.Workspace}";
-			DetailDescription = detail.Change?.Description.Trim() is { Length: > 0 } text ? text : "(no description)";
-			DetailFiles = [.. (detail.Files ?? []).Select(file => new ChangeFileItem(file))];
-			// The file history was asked for opens in the panel; otherwise a file opens when it's picked.
-			SelectedFile = HasPathFilter ? DetailFiles.FirstOrDefault(file => file.Path == PathFilter) : null;
+			var changes = first.Changes ?? [];
+			Take(changes, path);
+			IsLoaded = true;
+			IsLoading = false;
+			mLoadedAt = DateTime.UtcNow;
+			Arrange();
+
+			if (mbOpenNewest)
+			{
+				mbOpenNewest = false;
+				OpenNewest();
+			}
+
+			if (first.More && changes[^1].Change > 1)
+			{
+				var rest = await Workspace.Look<LogDto>("history", "ws.log",
+					new { path, folder, max = kMaxChanges - changes.Count, upTo = changes[^1].Change - 1 }, cancel);
+
+				if (cancel.IsCancellationRequested)
+				{
+					return;
+				}
+
+				changes = [.. changes, .. rest.Changes ?? []];
+				Take(changes, path);
+				Arrange();
+			}
+
+			if (path.Length == 0)
+			{
+				Workspace.NoteNewest(changes.FirstOrDefault()?.Change ?? 0);
+			}
+
+			await CheckHereAsync(changes, path, cancel);
+		}
+		catch (OperationCanceledException)
+		{
+			// Something else was asked for since.
 		}
 		catch (CoreException exception)
 		{
-			if (request == mDescribeRequest)
+			if (!cancel.IsCancellationRequested)
 			{
-				Workspace.Main.Toast("error", $"Couldn't describe #{item.Number}", exception.Message);
+				mbOpenNewest = false;
+				mAll = IsLoaded ? mAll : [];
+				Arrange();
+				Note = mAll.Count == 0 ? $"Couldn't read the history. {exception.Message}" : "";
+			}
+		}
+		finally
+		{
+			if (ReferenceEquals(mLoad, load))
+			{
+				mbLoading = false;
+				IsLoading = false;
 			}
 		}
 	}
 
+	/// <summary>Empties the list when its new changes take long enough that the old ones would mislead.</summary>
+	private async Task ClearIfSlowAsync(CancellationToken cancel)
+	{
+		await Task.Delay(sPatience);
+
+		if (!cancel.IsCancellationRequested && !IsLoaded)
+		{
+			mAll = [];
+			Arrange();
+		}
+	}
+
+	/// <summary>Takes a list as read, keeping the items there already, so a refresh leaves the selection and the scroll
+	/// position alone.</summary>
+	private void Take(List<ChangeDto> changes, string path)
+	{
+		var known = IsLoaded ? mAll.ToDictionary(item => item.Number) : [];
+		mAll = [.. changes.Select(change =>
+		{
+			if (known.TryGetValue(change.Change, out var item))
+			{
+				// One that takes a closer look says what it said until that is done.
+				item.IsHere = change.Unsure ? item.IsHere : change.Here;
+				return item;
+			}
+
+			var old = change.File is { } file && !string.Equals(file.Path, path, StringComparison.OrdinalIgnoreCase);
+			return new ChangeItem(change) { OldName = old ? Fmt.FileName(change.File!.Path) is var name && name == Fmt.FileName(path) ? change.File.Path : name : "" };
+		})];
+	}
+
+	/// <summary>Finds out which of the changes that need a closer look the workspace has.</summary>
+	private async Task CheckHereAsync(List<ChangeDto> changes, string path, CancellationToken cancel)
+	{
+		foreach (var part in changes.Where(change => change.Unsure).Select(change => change.Change).Chunk(kCheckAtOnce))
+		{
+			var here = (await Workspace.Look<HereDto>("history", "ws.have", new { path, changes = part }, cancel)).Here ?? [];
+
+			if (cancel.IsCancellationRequested)
+			{
+				return;
+			}
+
+			foreach (var item in mAll.Where(item => part.Contains(item.Number)))
+			{
+				item.IsHere = here.Contains(item.Number);
+			}
+
+			CountAway();
+		}
+	}
+
+	private void CountAway()
+	{
+		var away = mAll.Count(item => item.IsAway);
+		AwayText = away == 0 ? "" : $"{away}{(away >= kMaxChanges ? "+" : "")} you don't have yet";
+
+		if (Selected is { } selected)
+		{
+			ShowWhen(selected);
+		}
+	}
+
+	partial void OnFilterChanged(string value)
+	{
+		if (!mbArranging)
+		{
+			Arrange();
+		}
+	}
+
+	/// <summary>Puts what the words typed leave of the list on screen, with the change that was selected still so.</summary>
+	private void Arrange()
+	{
+		var words = Filter.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => word.TrimStart('#')).ToArray();
+		List<ChangeItem> shown = words.Length == 0 ? mAll : [.. mAll.Where(change => words.All(change.Search.Contains))];
+		var before = Selected;
+		var selected = shown.FirstOrDefault(change => change.Number == before?.Number) ?? shown.FirstOrDefault();
+
+		// A list given new items drops its selection, which isn't someone picking a change.
+		mbArranging = true;
+
+		if (!shown.SequenceEqual(Changes))
+		{
+			Changes = shown;
+		}
+
+		Selected = selected;
+		mbArranging = false;
+		CountAway();
+		Note = shown.Count > 0 || !IsLoaded ? ""
+			: words.Length > 0 && mAll.Count > 0 ? $"No change here matches “{Filter.Trim()}”."
+			: !HasPathFilter ? "Nothing has been submitted to this stream yet."
+			: IsFolder ? "Nothing in this folder has been submitted yet."
+			: "This file hasn't been submitted yet, so it has no history.";
+
+		if (!ReferenceEquals(before, selected))
+		{
+			_ = DescribeAsync(selected);
+		}
+	}
+
+	partial void OnSelectedChanged(ChangeItem? value)
+	{
+		if (mbArranging)
+		{
+			return;
+		}
+
+		_ = DescribeAsync(value);
+
+		// In one file's history a change says what it did to that file.
+		if (value?.File is { } file)
+		{
+			Workspace.InspectRevision(file, reveal: false);
+		}
+	}
+
+	private void OpenNewest()
+	{
+		if (Changes.FirstOrDefault()?.File is { } file)
+		{
+			Workspace.InspectRevision(file, reveal: false);
+		}
+	}
+
+	private void ShowWhen(ChangeItem item) =>
+		DetailWhen = $"{item.WhenFull} · {item.Change.Workspace}{(item.IsAway ? " · not in your workspace yet" : "")}";
+
+	private async Task DescribeAsync(ChangeItem? item)
+	{
+		mDescribe.Cancel();
+		var describe = mDescribe = new CancellationTokenSource();
+		var cancel = describe.Token;
+
+		if (item is null)
+		{
+			DetailFiles = [];
+			return;
+		}
+
+		// What the list knows about it shows at once; the files follow.
+		ShowWhen(item);
+		DetailDescription = item.Change.Description.Trim() is { Length: > 0 } text ? text : "(no description)";
+
+		if (!mDescribed.TryGetValue(item.Number, out var files))
+		{
+			var reading = Workspace.Look<DescribeDto>("history", "ws.describe", new { change = item.Number }, cancel);
+
+			try
+			{
+				if (await Task.WhenAny(reading, Task.Delay(sPatience, cancel)) != reading && !cancel.IsCancellationRequested)
+				{
+					DetailFiles = [];
+				}
+
+				files = [.. ((await reading).Files ?? []).Select(file => new ChangeFileItem(file))];
+			}
+			catch (OperationCanceledException)
+			{
+				return;
+			}
+			catch (CoreException exception)
+			{
+				if (!cancel.IsCancellationRequested)
+				{
+					DetailFiles = [];
+					Workspace.Main.Toast("error", $"Couldn't describe #{item.Number}", exception.Message);
+				}
+
+				return;
+			}
+
+			if (mDescribed.Count >= kMaxDescribed)
+			{
+				mDescribed.Clear();
+			}
+
+			mDescribed[item.Number] = files;
+		}
+
+		if (cancel.IsCancellationRequested)
+		{
+			return;
+		}
+
+		// The files the list is about come before the change's others.
+		DetailFiles = HasPathFilter ? [.. files.OrderByDescending(IsAsked)] : files;
+		mbArranging = true;
+		SelectedFile = item.File is { } asked ? DetailFiles.FirstOrDefault(file => file.Path == asked.Path) : null;
+		mbArranging = false;
+	}
+
+	private bool IsAsked(ChangeFileItem file) => IsFolder
+		? file.Path.StartsWith(PathFilter + "/", StringComparison.OrdinalIgnoreCase)
+		: string.Equals(file.Path, PathFilter, StringComparison.OrdinalIgnoreCase);
+
 	partial void OnSelectedFileChanged(ChangeFileItem? value)
 	{
-		if (value is not null)
+		if (value is not null && !mbArranging)
 		{
 			Workspace.InspectRevision(value.File);
 		}
 	}
 
-	/// <summary>Shows only the changes that touched one file, on the History tab.</summary>
-	public void ShowFile(string path)
-	{
-		PathFilter = path;
-		Workspace.Tab = "history";
-		_ = LoadAsync();
-	}
-
 	[RelayCommand]
-	private Task ClearPathFilter()
-	{
-		PathFilter = "";
-		return LoadAsync();
-	}
+	private void ClearPathFilter() => ShowPath("", folder: true);
 
 	[RelayCommand]
 	private Task Refresh() => LoadAsync();

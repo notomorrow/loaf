@@ -169,8 +169,8 @@ ClientResult<JSONValue> DeleteServerWorkspace(OperationContext& context)
 }
 
 constexpr OperationEntry kServerOperations[] = {
-	{"server.info", ESessionKind::Server, &GetInfo},
-	{"server.workspaces", ESessionKind::Server, &ListServerWorkspaces},
+	{"server.info", ESessionKind::Server, &GetInfo, true},
+	{"server.workspaces", ESessionKind::Server, &ListServerWorkspaces, true},
 	{"server.createDepot", ESessionKind::Server, &CreateServerDepot},
 	{"server.createUser", ESessionKind::Server, &CreateServerUser},
 	{"server.createWorkspace", ESessionKind::Server, &CreateServerWorkspace},

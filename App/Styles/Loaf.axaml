@@ -303,6 +303,11 @@
     <Setter Property="Background" Value="{DynamicResource LoafPressed}" />
   </Style>
 
+  <!-- A row for something the server has and this machine doesn't yet -->
+  <Style Selector="ListBox.rows Grid.away">
+    <Setter Property="Opacity" Value="0.42" />
+  </Style>
+
   <!-- Flat lists that only show items -->
   <Style Selector="ListBox.plain ListBoxItem">
     <Setter Property="Padding" Value="0" />

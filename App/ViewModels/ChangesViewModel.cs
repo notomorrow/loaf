@@ -75,6 +75,11 @@ public sealed class FileRow
 		}
 	}
 
+	/// <summary>The path its history is under: the one it was moved from until the move is submitted.</summary>
+	public string HistoryPath => Status.Opened is { MoveSource.Length: > 0 } opened ? opened.MoveSource
+		: Status.MoveSource.Length > 0 ? Status.MoveSource
+		: Path;
+
 	/// <summary>A file moved outside Crumb and not yet reconciled: either half of a pair status found.</summary>
 	public static bool IsMovedOnDisk(FileStatusDto file) =>
 		file.Opened is null && (file.MoveSource.Length > 0 || file.MoveTarget.Length > 0);
@@ -588,7 +593,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 
 		try
 		{
-			var recent = Workspace.History.Changes.Select(item => item.Summary).Where(summary => summary.Length > 0).Take(5).ToList();
+			var recent = Workspace.History.StreamChanges.Select(item => item.Summary).Where(summary => summary.Length > 0).Take(5).ToList();
 			var context = await DescriptionGenerator.BuildContextAsync(
 				Workspace.Root,
 				Workspace.Stream,
@@ -750,7 +755,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	{
 		if (SelectedFiles().FirstOrDefault() is { } file)
 		{
-			Workspace.History.ShowFile(file.Path);
+			Workspace.History.ShowPath(file.HistoryPath, folder: false, open_newest: true);
 		}
 	}
 }

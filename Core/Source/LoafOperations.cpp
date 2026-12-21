@@ -50,7 +50,7 @@ void OperationContext::Progress(JSONObject progress) const
 
 bool OperationContext::IsCancelled() const
 {
-	return pRuntime->IsCancelled(Id);
+	return pRuntime->IsCancelled(Id) || (bOnlyReads && pRuntime->IsStopping());
 }
 
 void OperationContext::AddLines(Array<Cli::OutputLine>&& lines)
@@ -67,6 +67,7 @@ const OperationEntry* FindOperation(StringView name)
 	FindIn(GetAppOperations(), name, entry);
 	FindIn(GetServerOperations(), name, entry);
 	FindIn(GetWorkspaceOperations(), name, entry);
+	FindIn(GetHistoryOperations(), name, entry);
 
 	return entry;
 }
@@ -79,6 +80,17 @@ void RunOperation(Runtime& runtime, Session& session, const OperationEntry& entr
 	context.Id = id;
 	context.Op = entry.Name;
 	context.pArgs = &args;
+	context.bOnlyReads = entry.bOnlyReads;
+
+	// What was cancelled while it waited its turn isn't started, so clicking through files leaves no queue behind. Nor is
+	// a queued look at something when Loaf closes: only what changes files or the server is finished then.
+	if (context.IsCancelled())
+	{
+		runtime.ForgetCancel(id);
+		runtime.PushEvent(MakeFailedEvent(id, entry.Name, String(MakeCancelledError().Message()), EErrorCode::None, {}));
+
+		return;
+	}
 
 	ClientResult<> prepared = session.Prepare();
 	ClientResult<JSONValue> result =

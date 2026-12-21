@@ -10,12 +10,17 @@ namespace Loaf.Ui.Tests;
 /// A Crumb server and two people's workspaces, made for a test run and gone after it. Everything is in a temporary
 /// folder, the config folder with its credentials too, so the machine's own Crumb is never read or written.
 /// </summary>
-public sealed class Sandbox : IDisposable
+[CollectionDefinition(kName)]
+public sealed class Sandbox : IDisposable, ICollectionFixture<Sandbox>
 {
+	/// <summary>The collection of the tests that use it: they share one, since loafcore starts once in a process.</summary>
+	public const string kName = "Crumb";
+
 	private static readonly string sRoot = Path.Combine(Path.GetTempPath(), $"loaf-tests-{Environment.ProcessId}");
 	private static readonly string sTools = FindTools();
 
 	private readonly Process? mServer;
+	private readonly string mAdasServer = "";
 
 	/// <summary>The folder of the crumb and crumbd that build.ps1 -Tools built last.</summary>
 	private static string FindTools()
@@ -62,20 +67,25 @@ public sealed class Sandbox : IDisposable
 			return;
 		}
 
-		using (var probe = new TcpListener(IPAddress.Loopback, 0))
-		{
-			probe.Start();
-			Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-		}
+		var server_port = FreePort();
+		var far_port = Delay > TimeSpan.Zero ? FreePort() : server_port;
 
 		var server = Path.Combine(sRoot, "server");
 		var ada_token = LastLine(Run("crumbd", sRoot, "ada", "init", "-Root", server));
 		Run("crumbd", sRoot, "ada", "depot", "create", "Game", "-Root", server);
 		Run("crumbd", sRoot, "ada", "user", "create", "bob", "-Root", server);
 		var bob_token = LastLine(Run("crumbd", sRoot, "ada", "user", "token", "bob", "-Root", server));
-		mServer = Start("crumbd", sRoot, "ada", ["serve", "-Root", server, "-Port", $"{Port}"]);
-		WaitForServer();
-		Task.WaitAll(Task.Run(() => SignIn("ada", ada_token)), Task.Run(() => SignIn("bob", bob_token)));
+		mServer = Start("crumbd", sRoot, "ada", ["serve", "-Root", server, "-Port", $"{server_port}"]);
+		WaitForServer(server_port);
+
+		mAdasServer = $"127.0.0.1:{far_port}";
+
+		if (far_port != server_port)
+		{
+			mFarAway = new FarAway(far_port, server_port, Delay);
+		}
+
+		Task.WaitAll(Task.Run(() => SignIn("ada", ada_token, far_port)), Task.Run(() => SignIn("bob", bob_token, server_port)));
 		MakeHistory();
 	}
 
@@ -115,27 +125,39 @@ public sealed class Sandbox : IDisposable
 
 	public bool IsAvailable => mServer is not null;
 
-	private int Port { get; }
+	/// <summary>How long bytes take each way between ada's workspace and the server, from LOAF_DELAY in milliseconds, to
+	/// time things as they are with a server somewhere else.</summary>
+	private static TimeSpan Delay { get; } =
+		TimeSpan.FromMilliseconds(double.TryParse(Environment.GetEnvironmentVariable("LOAF_DELAY"), out var milliseconds) ? milliseconds : 0);
+
+	private readonly FarAway? mFarAway;
+
+	private static int FreePort()
+	{
+		using var probe = new TcpListener(IPAddress.Loopback, 0);
+		probe.Start();
+		return ((IPEndPoint)probe.LocalEndpoint).Port;
+	}
 
 	/// <summary>Where a person's workspace is.</summary>
 	public static string Workspace(string who) => Path.Combine(sRoot, "work", who).Replace('\\', '/');
 
-	private void SignIn(string who, string token)
+	private static void SignIn(string who, string token, int port)
 	{
 		Directory.CreateDirectory(Path.Combine(sRoot, who));
 		Directory.CreateDirectory(Workspace(who));
-		Run("crumb", Workspace(who), who, "login", "-Server", $"localhost:{Port}", "-Token", token);
-		Run("crumb", Workspace(who), who, "workspace", "create", $"{who}-main", "-Stream", "//Game/Main", "-Server", $"localhost:{Port}");
+		Run("crumb", Workspace(who), who, "login", "-Server", $"127.0.0.1:{port}", "-Token", token);
+		Run("crumb", Workspace(who), who, "workspace", "create", $"{who}-main", "-Stream", "//Game/Main", "-Server", $"127.0.0.1:{port}");
 	}
 
-	private void WaitForServer()
+	private static void WaitForServer(int port)
 	{
 		for (var tries = 0; ; tries++)
 		{
 			try
 			{
 				using var client = new TcpClient();
-				client.Connect(IPAddress.Loopback, Port);
+				client.Connect(IPAddress.Loopback, port);
 				return;
 			}
 			catch (SocketException) when (tries < 50)
@@ -145,8 +167,19 @@ public sealed class Sandbox : IDisposable
 		}
 	}
 
-	/// <summary>Runs crumb in a person's workspace.</summary>
-	public string Crumb(string who, params string[] args) => Run("crumb", Workspace(who), who, args);
+	/// <summary>Runs crumb in a person's workspace. "ada2" is ada's second one.</summary>
+	public string Crumb(string who, params string[] args) => Run("crumb", Workspace(who), who.TrimEnd('2'), args);
+
+	/// <summary>Submits what a person has open and returns the change's number.</summary>
+	public ulong Submit(string who, string description) =>
+		ulong.Parse(System.Text.RegularExpressions.Regex.Match(Crumb(who, "submit", "-Description", description), @"(?m)^change\s+@?(\d+)").Groups[1].Value);
+
+	/// <summary>Makes ada's second workspace.</summary>
+	public void AddSecondWorkspace()
+	{
+		Directory.CreateDirectory(Workspace("ada2"));
+		Crumb("ada2", "workspace", "create", "ada-second", "-Stream", "//Game/Main", "-Server", mAdasServer);
+	}
 
 	public static void Write(string who, string path, string text)
 	{
@@ -187,6 +220,7 @@ public sealed class Sandbox : IDisposable
 	{
 		// It keeps the workspace's state open.
 		Loaf.Bridge.CrumbCore.Instance.Dispose();
+		mFarAway?.Dispose();
 
 		if (mServer is not null)
 		{

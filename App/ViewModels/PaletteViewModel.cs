@@ -98,14 +98,11 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 
 		if (workspace is not null)
 		{
-			foreach (var change in workspace.History.Changes.Take(400))
+			foreach (var change in workspace.History.StreamChanges.Take(400))
 			{
 				var item = change;
-				items.Add(new PaletteItem($"{item.NumberText} {item.Summary}", $"{item.User} · {item.When}", "\uE81C", "Changes", () =>
-				{
-					workspace.Tab = "history";
-					workspace.History.Selected = item;
-				}));
+				items.Add(new PaletteItem($"{item.NumberText} {item.Summary}", $"{item.User} · {item.When}", "\uE81C", "Changes",
+					() => workspace.History.ShowChange(item.Number)));
 			}
 
 			var files = workspace.Files.IsLoaded

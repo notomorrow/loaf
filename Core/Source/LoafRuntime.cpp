@@ -32,6 +32,8 @@ Runtime::Runtime(WakeFunction wake, void* wake_user)
 
 Runtime::~Runtime()
 {
+	mbStopping.store(true, std::memory_order_release);
+
 	for (UniquePtr<Session>& session : mSessions)
 	{
 		session->Stop();

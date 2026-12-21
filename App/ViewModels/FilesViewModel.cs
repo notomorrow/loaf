@@ -25,6 +25,13 @@ public sealed class TreeRow
 
 	/// <summary>The size at head, for the depot tree, or 0.</summary>
 	public ulong Size { get; init; }
+
+	/// <summary>The change its newest revision is from, for the depot tree, or 0.</summary>
+	public ulong Change { get; init; }
+
+	/// <summary>The path its history is under: the one it was moved from until the move is submitted.</summary>
+	public string HistoryPath => File?.HistoryPath ?? Path;
+
 	public bool HasOwner => Owner.Length > 0;
 
 	public Avalonia.Thickness Indent => new(Depth * 14, 0, 0, 0);
@@ -68,9 +75,6 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	public partial bool IsLoaded { get; set; }
 
 	[ObservableProperty]
-	public partial bool IsLoading { get; set; }
-
-	[ObservableProperty]
 	public partial string Summary { get; set; } = "";
 
 	public IReadOnlyList<FileRow> AllFiles => mAllFiles;
@@ -82,30 +86,17 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	/// <summary>Marked when something changed while the tab was hidden, so it reloads when shown.</summary>
 	public bool IsStale { get; set; }
 
-	public async Task LoadAsync(bool quiet = false)
+	/// <summary>Shows a status that lists every file.</summary>
+	public async Task ApplyAsync(StatusDto status)
 	{
-		IsLoading = !quiet;
-		IsStale = false;
-
-		try
-		{
-			await Workspace.QuietOrLoudAsync(quiet, "Listing files", async () =>
-			{
-				var status = await Workspace.Call<StatusDto>("ws.status", new { all = true });
-				var (root, files) = await Task.Run(() => Build(status.Files ?? []));
-				mRoot = root;
-				mAllFiles = files;
-				var changed = files.Count(file => file.Kind != "unchanged");
-				Summary = $"{files.Count:N0} files · {changed:N0} changed";
-				IsLoaded = true;
-				Rebuild();
-				RevealPending();
-			}, "Couldn't list the workspace's files");
-		}
-		finally
-		{
-			IsLoading = false;
-		}
+		var (root, files) = await Task.Run(() => Build(status.Files ?? []));
+		mRoot = root;
+		mAllFiles = files;
+		var changed = files.Count(file => file.Kind != "unchanged");
+		Summary = $"{files.Count:N0} files · {changed:N0} changed";
+		IsLoaded = true;
+		Rebuild();
+		RevealPending();
 	}
 
 	private static (Folder, List<FileRow>) Build(List<FileStatusDto> statuses)
@@ -392,9 +383,9 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	[RelayCommand]
 	private void ShowHistory()
 	{
-		if (SelectedRows.OfType<TreeRow>().FirstOrDefault(row => !row.IsFolder) is { } row)
+		if (SelectedRows.OfType<TreeRow>().FirstOrDefault() is { } row)
 		{
-			Workspace.History.ShowFile(row.Path);
+			Workspace.History.ShowPath(row.HistoryPath, row.IsFolder);
 		}
 	}
 

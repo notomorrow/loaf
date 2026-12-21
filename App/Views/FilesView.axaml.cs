@@ -48,40 +48,32 @@ public sealed partial class FilesView : UserControl
 	private void OnRevealed(TreeRow row) =>
 		Dispatcher.UIThread.Post(() => this.FindControl<ListBox>("Tree")?.ScrollIntoView(row), DispatcherPriority.Background);
 
-	/// <summary>Clicking a file again shows all of it in the panel.</summary>
+	/// <summary>Clicking a file or folder brings up its history, and a file whole in the panel, also when it was selected
+	/// already.</summary>
 	private void OnTreeTapped(object? sender, TappedEventArgs e)
 	{
-		if (mModel is not null && (e.Source as Control)?.DataContext is TreeRow { IsFolder: false } row)
+		if (mModel is not null && TreeClicks.PickedRow(e) is { } row)
 		{
-			mModel.Workspace.PreviewFile(row, depot: false);
+			mModel.Workspace.Pick(row, depot: false, clicked: true);
 		}
 	}
 
-	/// <summary>Picking one file, with the mouse, the keys or a screen reader, shows it in the panel. The tree's own
+	/// <summary>Picking one row, with the keys or a screen reader as well, shows it in the panel. The tree's own
 	/// changes to its selection, on a refresh or a reveal, don't.</summary>
 	private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
 	{
-		if (mbSettled && mModel is { IsSelecting: false } && sender is ListBox { SelectedItems.Count: 1, SelectedItem: TreeRow { IsFolder: false } row })
+		if (mbSettled && mModel is { IsSelecting: false } && sender is ListBox { SelectedItems.Count: 1, SelectedItem: TreeRow row })
 		{
-			mModel.Workspace.PreviewFile(row, depot: false);
+			mModel.Workspace.Pick(row, depot: false, clicked: false);
 		}
 	}
 
-	/// <summary>Double-clicking a folder opens or closes it; a file shows its history.</summary>
+	/// <summary>Double-clicking a folder opens or closes it.</summary>
 	private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
 	{
-		if (DataContext is not FilesViewModel model || (e.Source as Control)?.DataContext is not TreeRow row)
+		if (mModel is not null && TreeClicks.PickedRow(e) is { IsFolder: true } row)
 		{
-			return;
-		}
-
-		if (row.IsFolder)
-		{
-			model.ToggleCommand.Execute(row);
-		}
-		else
-		{
-			model.Workspace.History.ShowFile(row.Path);
+			mModel.ToggleCommand.Execute(row);
 		}
 	}
 }

@@ -5,7 +5,8 @@
 //
 // A request is {"id": 7, "session": "ws:C:/Work/Game", "op": "ws.status", "args": {...}}. The session names who runs
 // it: "app" for the machine's own state, "server:host:port" for a server, "ws:<root>" for a workspace. Each session has
-// one worker thread, so its requests run one at a time in the order they were sent.
+// one worker thread, so its requests run one at a time in the order they were sent. "ws+<lane>:<root>" is another session
+// over the same workspace, for reading what shouldn't wait for the first one's scans and syncs; a lane is any word.
 //
 // An event is one of:
 //     {"id": 7, "op": "ws.status", "ok": true, "data": {...}, "lines": [...], "user": "...", "connected": true}
@@ -43,7 +44,8 @@ LOAF_API void LoafStop(void);
 /// failed event.
 LOAF_API int32_t LoafSend(const char* request, size_t length);
 
-/// Asks a running request to stop at its next safe point, as sync and submit allow between files and stages.
+/// Asks a running request to stop at its next safe point, as sync and submit allow between files and stages. One still
+/// waiting its turn isn't started.
 LOAF_API void LoafCancel(uint64_t id);
 
 /// Takes the oldest queued event as NUL-terminated UTF-8 JSON, to be released with LoafFree, or returns null.

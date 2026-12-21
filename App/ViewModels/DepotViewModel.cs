@@ -75,8 +75,8 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		{
 			await Workspace.QuietOrLoudAsync(quiet, "Listing the depot", async () =>
 			{
-				var listing = Workspace.Call<DepotListingDto>("ws.depot");
-				var opened = Workspace.Call<OpenedListDto>("ws.opened", new { all = true });
+				var listing = Workspace.Look<DepotListingDto>("depot", "ws.depot");
+				var opened = Workspace.Look<OpenedListDto>("depot", "ws.opened", new { all = true });
 				await Task.WhenAll(listing, opened);
 
 				var (root, files) = await Task.Run(() => Build(listing.Result, opened.Result, Workspace.Name));
@@ -246,6 +246,7 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		IsLocked = file.LockedByOther,
 		Owner = file.Owner,
 		Size = file.Dto.Size,
+		Change = file.Dto.Change,
 	};
 
 	private string? mPendingReveal;
@@ -369,7 +370,7 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 	{
 		if (SelectedRows.OfType<TreeRow>().FirstOrDefault() is { } row)
 		{
-			Workspace.History.ShowFile(row.IsFolder ? row.Path + "/..." : row.Path);
+			Workspace.History.ShowPath(row.Path, row.IsFolder);
 		}
 	}
 

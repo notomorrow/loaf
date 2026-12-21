@@ -19,11 +19,22 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 
 	private static readonly string sTempFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Loaf", "Preview");
 
+	/// <summary>Up to this size a depot file is only held in memory, never written to a copy unless it's opened.</summary>
+	private const ulong kMaxInMemory = 8ul << 20;
+
+	/// <summary>How long the file shown before stays while the next is read, so a quick one doesn't flicker.</summary>
+	private static readonly TimeSpan sPatience = TimeSpan.FromMilliseconds(120);
+
 	private int mRequest;
+	private CancellationTokenSource mWork = new();
 	private string mPath = "";
+	private ulong mChange;
 	private bool mbDepot;
 	private string? mLocalFile;
 	private string? mOpenFile;
+
+	/// <summary>A depot revision's bytes, for a copy to be made when it's opened in its app.</summary>
+	private byte[]? mBytes;
 	private DateTime mWriteTime;
 	private long mLength;
 
@@ -123,16 +134,21 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 	public void Clear()
 	{
 		mRequest++;
+		mWork.Cancel();
 		mPath = "";
+		mBytes = null;
 		IsLoading = false;
 		Show(new PreviewContent { Mode = "" });
 	}
 
 	/// <summary>Shows a file: from disk for the workspace tree, falling back to the depot when it is missing there, and
-	/// the stream's newest revision for the depot tree.</summary>
-	public async Task LoadAsync(string path, bool depot, string kind, string label, ulong size = 0, bool ask = true)
+	/// the stream's newest revision for the depot tree, which change names.</summary>
+	public async Task LoadAsync(string path, bool depot, string kind, string label, ulong size = 0, bool ask = true, ulong change = 0)
 	{
 		var request = ++mRequest;
+		mWork.Cancel();
+		var cancel = (mWork = new CancellationTokenSource()).Token;
+		mChange = change;
 		mPath = path;
 		mbDepot = depot;
 		Title = Fmt.FileName(path);
@@ -142,7 +158,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 		Label = label;
 		mLocalFile = null;
 		mOpenFile = null;
-		Show(new PreviewContent { Mode = "", Facts = depot ? "Fetching the newest revision…" : "Reading…" });
+		mBytes = null;
 
 		if (depot && ask && size > kAskAboveBytes)
 		{
@@ -157,35 +173,45 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 		}
 
 		IsLoading = true;
+		_ = ClearIfSlowAsync(request, depot ? "Fetching the newest revision…" : "Reading…");
 
 		try
 		{
 			var local = depot ? null : System.IO.Path.Combine(Workspace.Root, path.Replace('/', System.IO.Path.DirectorySeparatorChar));
-			string source;
+			PreviewContent content;
 
 			if (local is not null && File.Exists(local))
 			{
 				var info = new FileInfo(local);
 				mWriteTime = info.LastWriteTimeUtc;
 				mLength = info.Length;
-				source = local;
-				mLocalFile = local;
+				mLocalFile = mOpenFile = local;
+				content = await Task.Run(() => Read(local, path));
 			}
 			else
 			{
 				// The depot's copy: its newest revision for the depot tree, or the workspace's own revision of a file
-				// that is missing from disk. The copy stays until the next preview so Open can hand it to an app.
-				source = await Task.Run(() => NewTempFile(path));
-				await Workspace.Call<PrintDto>("ws.print", new { path, head = depot, to = source });
-			}
+				// that is missing from disk. A large one is saved to a file, which stays for Open to hand to an app.
+				var to = size is > 0 and <= kMaxInMemory ? "" : await Task.Run(() => NewTempPath(path));
+				var reply = await Workspace.Look<RevisionsDto>("files", "ws.read",
+					new { revisions = new[] { new { path, head = depot, change } }, to }, cancel);
+				var revision = reply.Revisions?.FirstOrDefault() ?? new RevisionDto(Gone: true);
 
-			if (request != mRequest)
-			{
-				return;
-			}
+				if (request != mRequest)
+				{
+					return;
+				}
 
-			mOpenFile = source;
-			var content = await Task.Run(() => Read(source, path));
+				if (revision.Gone)
+				{
+					Show(new PreviewContent { Message = "The server has no content of this file: it was deleted, or only its newest revisions are kept.", MessageIcon = "\uE783" });
+					return;
+				}
+
+				mBytes = revision.Bytes;
+				mOpenFile = revision.Saved.Length > 0 ? revision.Saved : null;
+				content = await Task.Run(() => revision.Bytes is { } bytes ? Previews.Decode(path, bytes, bytes.LongLength) : Read(revision.Saved, path));
+			}
 
 			if (request != mRequest)
 			{
@@ -194,6 +220,10 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 			}
 
 			Show(content);
+		}
+		catch (OperationCanceledException)
+		{
+			// Another file was asked for.
 		}
 		catch (Exception exception) when (exception is CoreException or IOException or UnauthorizedAccessException)
 		{
@@ -208,6 +238,16 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 			{
 				IsLoading = false;
 			}
+		}
+	}
+
+	private async Task ClearIfSlowAsync(int request, string facts)
+	{
+		await Task.Delay(sPatience);
+
+		if (request == mRequest && IsLoading)
+		{
+			Show(new PreviewContent { Mode = "", Facts = facts });
 		}
 	}
 
@@ -230,7 +270,8 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 		await LoadAsync(mPath, false, Kind, Label);
 	}
 
-	private static string NewTempFile(string path)
+	/// <summary>A path for a copy of a depot file, in a folder of its own so the copy can keep the file's name.</summary>
+	private static string NewTempPath(string path)
 	{
 		try
 		{
@@ -283,7 +324,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 		MessageIcon = content.MessageIcon;
 		CanLoadAnyway = false;
 		CanReveal = mLocalFile is not null;
-		CanOpen = mOpenFile is not null;
+		CanOpen = mOpenFile is not null || mBytes is not null;
 
 		if (!ReferenceEquals(old_image, Image))
 		{
@@ -297,7 +338,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 	}
 
 	[RelayCommand]
-	private Task LoadAnyway() => LoadAsync(mPath, mbDepot, Kind, Label, ask: false);
+	private Task LoadAnyway() => LoadAsync(mPath, mbDepot, Kind, Label, ask: false, change: mChange);
 
 	[RelayCommand]
 	private void ToggleFit() => IsFit = !IsFit;
@@ -305,16 +346,23 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 	[RelayCommand]
 	private void Open()
 	{
-		if (mOpenFile is null)
-		{
-			return;
-		}
-
 		try
 		{
+			if (mOpenFile is null && mBytes is not null)
+			{
+				var copy = NewTempPath(mPath);
+				File.WriteAllBytes(copy, mBytes);
+				mOpenFile = copy;
+			}
+
+			if (mOpenFile is null)
+			{
+				return;
+			}
+
 			Process.Start(new ProcessStartInfo(mOpenFile) { UseShellExecute = true });
 		}
-		catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+		catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
 		{
 			Workspace.Main.Toast("error", "Couldn't open the file", exception.Message);
 		}
@@ -334,7 +382,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 	{
 		if (mPath.Length > 0)
 		{
-			Workspace.History.ShowFile(mPath);
+			Workspace.History.ShowPath(mPath, folder: false);
 		}
 	}
 

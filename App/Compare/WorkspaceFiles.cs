@@ -26,6 +26,7 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 	private const int kChanged = 3;
 
 	private readonly string mSession = Sessions.Workspace(root);
+	private readonly string mReading = Sessions.Lane(root, "files");
 
 	public string Root => root;
 
@@ -48,19 +49,48 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 
 	private string ToLocalPath(string path) => Path.GetFullPath(Path.Combine(root, path));
 
-	/// <summary>A revision's bytes.</summary>
-	private async Task<TextFile> PrintAsync(string path, ulong change)
+	/// <summary>Reads revisions, each the one in effect at a change, or with 0 the one the workspace has. The ones that
+	/// weren't read before come from the server together.</summary>
+	private async Task<TextFile[]> ReadAsync(CancellationToken cancel, params (string Path, ulong Change)[] wanted)
 	{
-		var temp = Path.Combine(Path.GetTempPath(), $"loaf-{Guid.NewGuid():N}");
+		var files = Array.ConvertAll(wanted, one => one.Change > 0 ? RevisionCache.Find(root, one.Path, one.Change) : null);
+		var missing = Enumerable.Range(0, wanted.Length).Where(index => files[index] is null).ToArray();
+
+		if (missing.Length == 0)
+		{
+			return files!;
+		}
+
+		var to = Path.Combine(Path.GetTempPath(), $"loaf-{Guid.NewGuid():N}");
+		var saved = new List<string>();
 
 		try
 		{
-			await core.Call<PrintDto>(mSession, "ws.print", new { path, change, to = temp });
-			return TextFile.FromBytes(path, await File.ReadAllBytesAsync(temp));
+			var reply = await core.Call<RevisionsDto>(mReading, "ws.read",
+				new { revisions = missing.Select(index => new { path = wanted[index].Path, change = wanted[index].Change }), to }, cancel: cancel);
+			var revisions = reply.Revisions ?? [];
+			saved.AddRange(revisions.Select(revision => revision.Saved).Where(file => file.Length > 0));
+
+			await Task.Run(() =>
+			{
+				foreach (var (index, revision) in missing.Zip(revisions))
+				{
+					var (path, change) = wanted[index];
+
+					if (revision.Gone)
+					{
+						throw new CoreException("ws.read", $"The server has no content of {path} at @{change}: it was deleted, or only its newest revisions are kept.", "NotFound", [path], []);
+					}
+
+					files[index] = TextFile.FromBytes(path, revision.Bytes ?? File.ReadAllBytes(revision.Saved));
+					RevisionCache.Keep(root, path, change, files[index]!);
+				}
+			}, CancellationToken.None);
+			return files!;
 		}
 		finally
 		{
-			File.Delete(temp);
+			saved.ForEach(File.Delete);
 		}
 	}
 
@@ -75,13 +105,13 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 			?? new FileStatusDto(path, "unchanged", Have: new HaveDto()));
 	}
 
-	public async Task<DiffRequest> CompareLocalAsync(FileStatusDto file)
+	public async Task<DiffRequest> CompareLocalAsync(FileStatusDto file, CancellationToken cancel = default)
 	{
 		var opened = file.Opened;
 		var local = ToLocalPath(opened is { MoveTarget.Length: > 0 } ? opened.MoveTarget : file.Path);
 		var from = opened is { MoveSource.Length: > 0 } ? opened.MoveSource : file.MoveSource.Length > 0 ? file.MoveSource : file.Path;
 		var is_new = opened is null ? file.Have is null && file.MoveSource.Length == 0 : opened.Base == 0;
-		var left = is_new ? Nothing(from) : await PrintAsync(from, opened?.Base ?? 0);
+		var left = is_new ? Nothing(from) : (await ReadAsync(cancel, (from, opened?.Base ?? (from == file.Path ? file.Have?.Change ?? 0 : 0))))[0];
 		var exists = File.Exists(local);
 		var right = exists ? await Task.Run(() => TextFile.Read(local)) : Nothing(local);
 		var have = opened?.Base ?? file.Have?.Change ?? 0;
@@ -95,18 +125,25 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 	}
 
 	/// <summary>A file as a submitted change left it against how it was before.</summary>
-	public async Task<DiffRequest> CompareRevisionAsync(FileRecordDto file)
+	public async Task<DiffRequest> CompareRevisionAsync(FileRecordDto file, CancellationToken cancel = default)
 	{
 		var is_new = file.Action is "add" or "branch" or "moveadd" || file.Change <= 1;
 		var is_gone = file.Action is "delete" or "movedelete";
-		var before = is_new ? Task.FromResult(Nothing(file.Path)) : PrintAsync(file.Path, file.Change - 1);
-		var after = is_gone ? Task.FromResult(Nothing(file.Path)) : PrintAsync(file.Path, file.Change);
+		var (old, now) = ((file.Path, file.Change - 1), (file.Path, file.Change));
+		(string, ulong)[] wanted = (is_new, is_gone) switch
+		{
+			(true, true) => [],
+			(true, false) => [now],
+			(false, true) => [old],
+			_ => [old, now],
+		};
+		var read = wanted.Length == 0 ? [] : await ReadAsync(cancel, wanted);
 		return new DiffRequest(
 			file.Path,
 			is_new ? "Not there before" : $"{file.Path} before @{file.Change}",
-			await before,
+			is_new ? Nothing(file.Path) : read[0],
 			is_gone ? $"Deleted in @{file.Change}" : $"{file.Path}@{file.Change}",
-			await after,
+			is_gone ? Nothing(file.Path) : read[^1],
 			false);
 	}
 

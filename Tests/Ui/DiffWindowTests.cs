@@ -66,6 +66,27 @@ public sealed class DiffWindowTests
 	private static string LineAtCaret(CodePane pane) => pane.Document.GetText(pane.Document.GetLineByOffset(pane.Editor.TextArea.Caret.Offset));
 
 	/// <summary>Any edit anywhere in the unified text either changes the right side the same way or is refused.</summary>
+	/// <summary>The first character makes the line differ, which pairs the lines up anew. The caret goes on where it was
+	/// typing, not beside a removed line.</summary>
+	[Fact]
+	public Task TheCaretStaysInItsLineWhenTheLinesPairUpDifferently() => Stage.Run(() =>
+	{
+		var window = Stage.Open(new DiffRequest("n.txt", "l", Stage.File("l", "three\ntwo two\n"), "r", Stage.File("r", "three\n"), true), new CompareSettings { DiffUnified = true });
+		var panel = (DiffPanel)window.Panel;
+		panel.UnifiedPane.Editor.TextArea.Focus();
+		panel.UnifiedPane.Editor.TextArea.Caret.Offset = 3;
+		window.Type("x");
+		window.Type("y");
+		Assert.Equal("thrxyee\n", panel.RightText.Text);
+		Assert.Equal("thrxyee", LineAtCaret(panel.UnifiedPane));
+
+		// Undo goes to what it took back, and typing goes on there.
+		panel.UnifiedPane.Editor.TextArea.Caret.Offset = 0;
+		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Type("z");
+		Assert.Equal("thrxzee\n", panel.RightText.Text);
+	});
+
 	[Fact]
 	public Task RandomUnifiedEditsNeverDisagree() => Stage.Run(() =>
 	{

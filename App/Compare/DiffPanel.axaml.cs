@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using Loaf.Diff;
@@ -36,7 +37,7 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 	private readonly TextLines mLeftLines;
 	private readonly TextDocument mRightText;
 	private readonly TextDocument mOneText = new();
-	private readonly TextSegmentReadOnlySectionProvider<TextSegment> mLocked;
+	private readonly RemovedLines mLocked;
 	private readonly NumberMargin mNumbers = new();
 	private readonly DispatcherTimer mLater;
 	private readonly string mScope;
@@ -45,6 +46,13 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 	private LineDiff mDiff;
 	private int mCurrent = -1;
 	private bool mbProjecting;
+	private bool mbForwarding;
+
+	/// <summary>True while the right side has changed by itself, as undo does, and the unified text hasn't followed yet.</summary>
+	private bool mbBehind;
+
+	/// <summary>Where the removed lines are in the unified text as last drawn.</summary>
+	private List<TextSpan> mRemoved = [];
 	private bool mbQueued;
 
 	/// <param name="is_docked">In Loaf's right-hand panel rather than a window of its own.</param>
@@ -73,7 +81,7 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 		overview.Touched += mSync.Lead;
 
 		mOneText.UndoStack.SizeLimit = 0;
-		mLocked = new TextSegmentReadOnlySectionProvider<TextSegment>(mOneText);
+		mLocked = new RemovedLines(mOneText);
 		mOne.Editor.ShowLineNumbers = false;
 		mOne.Editor.TextArea.LeftMargins.Insert(1, mNumbers);
 		var one_overview = new OverviewBar(mOne);
@@ -91,8 +99,12 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 
 		mLater = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Compare());
 		mLater.Stop();
+		mRightText.Changed += (_, _) => mbBehind |= !mbForwarding;
 		mRightText.TextChanged += (_, _) => QueueCompare();
 		mOneText.Changed += OnUnifiedEdited;
+		mOneText.UpdateStarted += (_, _) => ForwardTogether();
+		mOneText.UpdateFinished += (_, _) => EndForwarding();
+		mOne.Editor.TextArea.TextEntering += (_, e) => e.Handled |= !SkipRemovedLines();
 		mLink.Pressed += (block, _) => PutBack(block);
 		mLeft.BlockPressed += SetCurrent;
 		mRight.BlockPressed += SetCurrent;
@@ -316,7 +328,8 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 			return;
 		}
 
-		if (mRightText.LineCount + mLeftLines.Count > kInstantLines)
+		// Typing in a unified text that is behind the right side would go to the wrong place, so that one never waits.
+		if (mRightText.LineCount + mLeftLines.Count > kInstantLines && !(IsUnified && mbBehind))
 		{
 			mLater.Stop();
 			mLater.Start();
@@ -324,7 +337,13 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 		}
 
 		mbQueued = true;
-		Dispatcher.UIThread.Post(Compare, DispatcherPriority.Render);
+		Dispatcher.UIThread.Post(() =>
+		{
+			if (mbQueued)
+			{
+				Compare();
+			}
+		}, DispatcherPriority.Render);
 	}
 
 	private void Compare()
@@ -416,6 +435,7 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 		Context(right.Count);
 		mPlaces = places;
 		var whole = text.ToString();
+		var restore = mOne.Document != mOneText || mOneText.Text == whole || mbBehind ? null : KeepPlace();
 		mbProjecting = true;
 
 		try
@@ -433,7 +453,78 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 			mbProjecting = false;
 		}
 
+		mRemoved = locked;
+		mbBehind = false;
 		mNumbers.Set(numbers);
+		restore?.Invoke();
+	}
+
+	/// <summary>
+	/// Remembers where the caret and a column are in the right side's text, and returns what puts them back there once the
+	/// unified text is drawn anew. By themselves they stay beside whatever text is left in place, and that can be a
+	/// removed line when an edit has the lines pair up differently, so the next character would go nowhere.
+	/// </summary>
+	private Action? KeepPlace()
+	{
+		var area = mOne.Editor.TextArea;
+
+		TextViewPosition At(int right_offset, int visual_column) => new(mOneText.GetLocation(ToUnified(right_offset)), visual_column);
+
+		if (area.Selection is RectangleSelection column)
+		{
+			var lines = column.Segments.Where(segment => mLocked.CanInsert(segment.StartOffset)).ToList();
+
+			if (lines.Count == 0)
+			{
+				return null;
+			}
+
+			var (top, bottom) = (lines[0], lines[^1]);
+			var (top_start, top_end) = (ToRight(top.StartOffset), ToRight(top.EndOffset));
+			var (bottom_start, bottom_end) = (ToRight(bottom.StartOffset), ToRight(bottom.EndOffset));
+			var down = column.StartPosition.Line <= column.EndPosition.Line;
+			var forward = column.StartPosition.VisualColumn <= column.EndPosition.VisualColumn;
+			return () =>
+			{
+				var first = forward == down ? At(top_start, top.StartVisualColumn) : At(top_end, top.EndVisualColumn);
+				var last = forward == down ? At(bottom_end, bottom.EndVisualColumn) : At(bottom_start, bottom.StartVisualColumn);
+				area.Selection = down ? new RectangleSelection(area, first, last) : new RectangleSelection(area, last, first);
+				area.Caret.Position = down ? last : first;
+			};
+		}
+
+		if (!area.Selection.IsEmpty || !mLocked.CanInsert(area.Caret.Offset))
+		{
+			return null;
+		}
+
+		var caret = ToRight(area.Caret.Offset);
+		return () => area.Caret.Offset = ToUnified(caret);
+	}
+
+	/// <summary>An offset in the unified text, as one in the right side's.</summary>
+	private int ToRight(int offset) => offset - mLocked.Segments.Where(segment => segment.EndOffset <= offset).Sum(segment => segment.Length);
+
+	/// <summary>An offset in the right side's text, as one in the unified text. The start of a line comes after the lines
+	/// removed before it, and the end of one before those removed after it.</summary>
+	private int ToUnified(int offset)
+	{
+		var starts_line = offset == 0 || mRightText.GetCharAt(offset - 1) is '\n' or '\r';
+		var removed = 0;
+
+		foreach (var span in mRemoved)
+		{
+			var at = span.Start - removed;
+
+			if (at > offset || (at == offset && !starts_line))
+			{
+				break;
+			}
+
+			removed += span.Length;
+		}
+
+		return offset + removed;
 	}
 
 	/// <summary>Typing in the unified text, sent on to the right side it is drawn from.</summary>
@@ -444,26 +535,101 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 			return;
 		}
 
-		var before = mLocked.Segments.Where(segment => segment.EndOffset <= e.Offset).Sum(segment => segment.Length);
-		mRightText.Replace(e.Offset - before, e.RemovalLength, e.InsertedText.Text);
+		mRightText.Replace(ToRight(e.Offset), e.RemovalLength, e.InsertedText.Text);
+	}
+
+	/// <summary>One edit in the unified text can change many lines, as one in a column does. Undo takes them back
+	/// together.</summary>
+	private void ForwardTogether()
+	{
+		if (!mbProjecting)
+		{
+			mbForwarding = true;
+			mRightText.BeginUpdate();
+		}
+	}
+
+	private void EndForwarding()
+	{
+		if (mbForwarding)
+		{
+			mRightText.EndUpdate();
+			mbForwarding = false;
+		}
+	}
+
+	/// <summary>Has a column in the unified text start at its first line that can be edited. The editor goes by the first
+	/// line to tell where the next character goes, and nothing goes into a removed one.</summary>
+	/// <returns>False for a column of removed lines only, which can't be edited.</returns>
+	private bool SkipRemovedLines()
+	{
+		var area = mOne.Editor.TextArea;
+
+		if (area.Selection is not RectangleSelection column)
+		{
+			return true;
+		}
+
+		var segments = column.Segments.ToList();
+		var first = segments.FindIndex(segment => mLocked.CanInsert(segment.StartOffset));
+
+		if (first > 0)
+		{
+			var (top, bottom) = (segments[first], segments[^1]);
+			area.Selection = new RectangleSelection(area,
+				new TextViewPosition(mOneText.GetLocation(top.StartOffset), top.StartVisualColumn),
+				new TextViewPosition(mOneText.GetLocation(bottom.EndOffset), bottom.EndVisualColumn));
+			area.Caret.Position = area.Selection.EndPosition;
+		}
+
+		return first >= 0;
+	}
+
+	/// <summary>The lines only the left side has, which the unified text shows and nothing can be typed into.</summary>
+	private sealed class RemovedLines(TextDocument text) : TextSegmentReadOnlySectionProvider<TextSegment>(text)
+	{
+		/// <summary>The start of a removed line is as locked as the rest of it: text typed there would go to the line after
+		/// the removed ones. The end of the line above is not, though the break after it can be part of what is locked.</summary>
+		public override bool CanInsert(int offset) => base.CanInsert(offset)
+			&& (offset > 0 && text.GetCharAt(offset - 1) is not '\n' and not '\r'
+				|| !Segments.FindSegmentsContaining(offset).Any(segment => segment.StartOffset == offset && segment.Length > 0));
 	}
 
 	/// <summary>Undo in the unified text is the right side's, which its text is drawn from.</summary>
 	private void OnUnifiedKey(object? sender, KeyEventArgs e)
 	{
+		if (e.Key is Key.Back or Key.Delete || (e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control))
+		{
+			e.Handled |= !SkipRemovedLines();
+		}
+
 		var undo = e.Key == Key.Z && e.KeyModifiers == KeyModifiers.Control;
 		var redo = (e.Key == Key.Y && e.KeyModifiers == KeyModifiers.Control) || (e.Key == Key.Z && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
 
 		if (undo && mRightText.UndoStack.CanUndo)
 		{
-			mRightText.UndoStack.Undo();
+			GoWhereItChanges(mRightText.UndoStack.Undo);
 		}
 		else if (redo && mRightText.UndoStack.CanRedo)
 		{
-			mRightText.UndoStack.Redo();
+			GoWhereItChanges(mRightText.UndoStack.Redo);
 		}
 
 		e.Handled |= undo || redo;
+	}
+
+	/// <summary>Undoes or redoes on the right side, and puts the unified text's caret where that changed it.</summary>
+	private void GoWhereItChanges(Action act)
+	{
+		var at = 0;
+		void Note(object? sender, DocumentChangeEventArgs e) => at = e.Offset + e.InsertionLength;
+
+		mRightText.Changed += Note;
+		act();
+		mRightText.Changed -= Note;
+		Compare();
+		mOne.Editor.TextArea.ClearSelection();
+		mOne.Editor.TextArea.Caret.Offset = ToUnified(Math.Min(at, mRightText.TextLength));
 	}
 
 	private void UpdateBlocks()

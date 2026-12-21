@@ -67,6 +67,7 @@ public sealed class CodePane : Panel
 		mColorizer = new TextMateColorizer(View);
 		View.LineTransformers.Add(mColorizer);
 		View.BackgroundRenderers.Add(new Painter(this));
+		View.BackgroundRenderers.Add(new ColumnCarets(this));
 		View.ScrollOffsetChanged += (_, _) => Moved?.Invoke();
 		View.VisualLinesChanged += (_, _) => Moved?.Invoke();
 		mRecolor = new DispatcherTimer(TimeSpan.FromMilliseconds(180), DispatcherPriority.Background, (_, _) => Recolor());
@@ -78,6 +79,7 @@ public sealed class CodePane : Panel
 		AddHandler(PointerWheelChangedEvent, (_, _) => Touched?.Invoke(this), RoutingStrategies.Tunnel);
 		AddHandler(PointerPressedEvent, (_, _) => Touched?.Invoke(this), RoutingStrategies.Tunnel);
 		AddHandler(KeyDownEvent, (_, _) => Touched?.Invoke(this), RoutingStrategies.Tunnel);
+		AddHandler(PointerPressedEvent, (_, e) => StartColumn(e), RoutingStrategies.Tunnel);
 		AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Bubble, handledEventsToo: true);
 	}
 
@@ -117,6 +119,19 @@ public sealed class CodePane : Panel
 		}
 	}
 
+	/// <summary>Shift+Alt and a click or a drag picks a column from the caret to the mouse, as in Visual Studio. The editor
+	/// only stretches one that is there already, so it starts here.</summary>
+	private void StartColumn(PointerPressedEventArgs e)
+	{
+		const KeyModifiers keys = KeyModifiers.Alt | KeyModifiers.Shift;
+		var area = Editor.TextArea;
+
+		if (e.KeyModifiers == keys && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && Document is not null && area.Selection is not RectangleSelection)
+		{
+			area.Selection = new RectangleSelection(area, area.Selection.IsEmpty ? area.Caret.Position : area.Selection.StartPosition, area.Caret.Position);
+		}
+	}
+
 	/// <summary>Shows a document, coloured as the code scope names.</summary>
 	public void Show(TextDocument document, string scope, bool read_only)
 	{
@@ -124,6 +139,7 @@ public sealed class CodePane : Panel
 		{
 			old.Changed -= OnEdited;
 			old.TextChanged -= OnTextChanged;
+			old.UpdateFinished -= OnUpdated;
 		}
 
 		Editor.Document = document;
@@ -133,6 +149,7 @@ public sealed class CodePane : Panel
 		mColorizer.Apply(document.Text, scope, mDark);
 		document.Changed += OnEdited;
 		document.TextChanged += OnTextChanged;
+		document.UpdateFinished += OnUpdated;
 	}
 
 	public void SetBlocks(IReadOnlyList<PaneBlock> blocks, IReadOnlyList<PaneWord> words, int current)
@@ -175,6 +192,19 @@ public sealed class CodePane : Panel
 		}
 
 		return count;
+	}
+
+	/// <summary>Keeps the caret in the column being typed in. The editor puts it as many characters into the last line as
+	/// it was into the first, which is another place when one is indented with tabs, and Backspace goes by the caret.</summary>
+	private void OnUpdated(object? sender, EventArgs e)
+	{
+		if (Editor.TextArea.Selection is RectangleSelection column)
+		{
+			Editor.TextArea.Caret.Position = column.EndPosition;
+
+			// Where the arrows would have gone on from before the text moved.
+			Editor.TextArea.Caret.DesiredXPos = double.NaN;
+		}
 	}
 
 	private void OnTextChanged(object? sender, EventArgs e)
@@ -276,6 +306,38 @@ public sealed class CodePane : Panel
 		var height = TopOf(start + count) - top;
 		var room = Math.Max(View.DefaultLineHeight * 2, (ViewHeight - height) / 3);
 		ScrollTo(top - Math.Min(room, ViewHeight / 3));
+	}
+
+	/// <summary>A caret on every line of a column that typing would go to. The editor draws the one on the caret's own
+	/// line, so without these a column with no width can't be seen.</summary>
+	private sealed class ColumnCarets(CodePane pane) : IBackgroundRenderer
+	{
+		public KnownLayer Layer => KnownLayer.Selection;
+
+		public void Draw(TextView view, DrawingContext context)
+		{
+			var area = pane.Editor.TextArea;
+
+			if (area.Selection is not RectangleSelection column || pane.Editor.Foreground is not { } brush)
+			{
+				return;
+			}
+
+			var from_right = column.EndPosition.VisualColumn < column.StartPosition.VisualColumn;
+
+			foreach (var segment in column.Segments)
+			{
+				var number = view.Document.GetLineByOffset(segment.StartOffset).LineNumber;
+
+				if (number == area.Caret.Line || view.GetVisualLine(number) is not { } line || !area.ReadOnlySectionProvider.CanInsert(segment.StartOffset))
+				{
+					continue;
+				}
+
+				var at = line.GetVisualPosition(from_right ? segment.StartVisualColumn : segment.EndVisualColumn, VisualYPosition.LineTop) - view.ScrollOffset;
+				context.FillRectangle(brush, new Rect(Math.Round(at.X), at.Y, 1, view.DefaultLineHeight));
+			}
+		}
 	}
 
 	/// <summary>Draws the blocks behind the text.</summary>

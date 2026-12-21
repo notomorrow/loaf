@@ -123,6 +123,8 @@ JSONValue FileStatusToJson(const WorkspaceFileStatus& status)
 	object.Set("needsResolve", JSONValue(status.bNeedsResolve));
 	object.Set("badName", JSONValue(status.bBadName));
 	object.Set("size", JSONValue(status.Size));
+	object.Set("moveSource", JSONValue(status.MoveSource.View()));
+	object.Set("moveTarget", JSONValue(status.MoveTarget.View()));
 
 	if (status.Have.HasValue())
 	{
@@ -306,6 +308,8 @@ JSONValue ReconcileResultToJson(const ReconcileResult& result)
 		object.Set("path", JSONValue(entry.StreamPath.View()));
 		object.Set("action", JSONValue(ActionWord(entry.Action)));
 		object.Set("type", FileTypeToJson(entry.Type));
+		object.Set("moveSource", JSONValue(entry.MoveSource.View()));
+		object.Set("moveTarget", JSONValue(entry.MoveTarget.View()));
 		planned.PushBack(JSONValue(std::move(object)));
 	}
 

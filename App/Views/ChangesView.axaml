@@ -21,10 +21,10 @@
         <Button Classes="tool" Command="{Binding UnlockCommand}" IsEnabled="{Binding HasOpenedSelection}">
           <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE785;" FontSize="12" /><TextBlock Text="Unlock" /></StackPanel>
         </Button>
-        <Button Classes="tool" Command="{Binding AddCommand}" IsEnabled="{Binding HasUntrackedSelection}" ToolTip.Tip="Open new files for add. Hijacked and missing files open with Reconcile.">
+        <Button Classes="tool" Command="{Binding AddCommand}" IsEnabled="{Binding HasUntrackedSelection}" ToolTip.Tip="Open new files for add. Hijacked, missing and moved files open with Reconcile.">
           <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE710;" FontSize="12" /><TextBlock Text="Add" /></StackPanel>
         </Button>
-        <Button Classes="tool" Command="{Binding ReconcileSelectionCommand}" IsEnabled="{Binding HasLocalSelection}" ToolTip.Tip="Open edits, deletes and adds made outside Crumb">
+        <Button Classes="tool" Command="{Binding ReconcileSelectionCommand}" IsEnabled="{Binding HasLocalSelection}" ToolTip.Tip="Open edits, deletes, adds and moves made outside Crumb">
           <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE762;" FontSize="12" /><TextBlock Text="Reconcile" /></StackPanel>
         </Button>
         <Button Classes="tool" IsEnabled="{Binding HasResolveSelection}" ToolTip.Tip="Settle files synced past their base">

@@ -28,7 +28,9 @@ public sealed record FileStatusDto(
 	bool BadName = false,
 	ulong Size = 0,
 	HaveDto? Have = null,
-	OpenedDto? Opened = null);
+	OpenedDto? Opened = null,
+	string MoveSource = "",
+	string MoveTarget = "");
 
 public sealed record PendingChangeDto(
 	string Change = "default",
@@ -138,7 +140,7 @@ public sealed record SubmitDto(
 	UploadDto? Upload = null,
 	bool Resumed = false);
 
-public sealed record ReconcilePlanDto(string Path = "", string Action = "", FileTypeDto? Type = null);
+public sealed record ReconcilePlanDto(string Path = "", string Action = "", FileTypeDto? Type = null, string MoveSource = "", string MoveTarget = "");
 
 public sealed record ReconcileDto(List<ReconcilePlanDto>? Planned = null, int Opened = 0, List<OpenedRecordDto>? Refused = null, int Skipped = 0, bool Preview = false);
 

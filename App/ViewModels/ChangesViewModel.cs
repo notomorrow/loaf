@@ -56,6 +56,14 @@ public sealed class FileRow
 				: IsOutOfDate ? $"@{opened.Base}, head is @{opened.Head}"
 				: opened.Base > 0 ? $"@{opened.Base}" : "new";
 		}
+		else if (file.MoveSource.Length > 0 || file.MoveTarget.Length > 0)
+		{
+			// Status paired a missing file with the untracked file it was moved to; reconcile opens the pair as a move.
+			Kind = "move";
+			Label = "MOVED";
+			Type = file.Have?.Type ?? new FileTypeDto("Text");
+			Detail = file.MoveSource.Length > 0 ? $"from {file.MoveSource} · {Fmt.Bytes(file.Size)}" : $"to {file.MoveTarget}";
+		}
 		else
 		{
 			Kind = file.State switch { "unchanged" => "unchanged", _ => file.State };
@@ -66,6 +74,10 @@ public sealed class FileRow
 				: Fmt.Bytes(file.Size);
 		}
 	}
+
+	/// <summary>A file moved outside Crumb and not yet reconciled: either half of a pair status found.</summary>
+	public static bool IsMovedOnDisk(FileStatusDto file) =>
+		file.Opened is null && (file.MoveSource.Length > 0 || file.MoveTarget.Length > 0);
 
 	public FileStatusDto Status { get; }
 	public string Path { get; }
@@ -80,6 +92,7 @@ public sealed class FileRow
 	public bool IsOutOfDate { get; }
 	public FileTypeDto Type { get; }
 	public bool IsOpened => Status.Opened is not null;
+	public bool IsMoved => IsMovedOnDisk(Status);
 	public string State => Status.State;
 	public string TypeName => Type.Name;
 	public bool IsExclusive => Type.Exclusive;
@@ -154,7 +167,8 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	[ObservableProperty]
 	public partial bool HasLocalSelection { get; set; }
 
-	/// <summary>The selection has new files, the only ones Add takes: hijacked and missing files open by reconciling.</summary>
+	/// <summary>The selection has new files, the only ones Add takes: hijacked, missing and moved files open by
+	/// reconciling, which keeps a moved file's history.</summary>
 	[ObservableProperty]
 	public partial bool HasUntrackedSelection { get; set; }
 
@@ -186,7 +200,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		var files = SelectedFiles().ToList();
 		HasOpenedSelection = files.Any(file => file.IsOpened);
 		HasLocalSelection = files.Any(file => !file.IsOpened);
-		HasUntrackedSelection = files.Any(file => file.State == "untracked");
+		HasUntrackedSelection = files.Any(file => file.State == "untracked" && !file.IsMoved);
 		HasResolveSelection = files.Any(file => file.NeedsResolve);
 		SelectionSummary = files.Count switch
 		{
@@ -279,10 +293,13 @@ public sealed partial class ChangesViewModel : ViewModelBase
 
 		AddGroup(rows, new GroupRow("local:hijacked", "Edited without checkout", "\uE7BA", "hijacked"),
 			mFiles.Where(file => file.State == "hijacked").ToList(), "reconcile to open them");
+		// A moved file shows once, at its new path; the missing half it pairs with is left out of Missing from disk.
+		AddGroup(rows, new GroupRow("local:moved", "Moved on disk", "\uE8DE", "move"),
+			mFiles.Where(file => file.State == "untracked" && FileRow.IsMovedOnDisk(file)).ToList(), "reconcile to record the moves");
 		AddGroup(rows, new GroupRow("local:missing", "Missing from disk", "\uE74D", "missing"),
-			mFiles.Where(file => file.State == "missing").ToList(), "reconcile to delete them");
+			mFiles.Where(file => file.State == "missing" && !FileRow.IsMovedOnDisk(file)).ToList(), "reconcile to delete them");
 		AddGroup(rows, new GroupRow("local:untracked", "New files", "\uE710", "untracked"),
-			mFiles.Where(file => file.State == "untracked").ToList(), "add them to the depot");
+			mFiles.Where(file => file.State == "untracked" && !FileRow.IsMovedOnDisk(file)).ToList(), "add them to the depot");
 
 		Rows.Clear();
 
@@ -410,7 +427,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	[RelayCommand]
 	private void Add()
 	{
-		var paths = SelectedPaths(file => file.State == "untracked");
+		var paths = SelectedPaths(file => file.State == "untracked" && !file.IsMoved);
 
 		if (paths.Length > 0)
 		{
@@ -421,14 +438,22 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	[RelayCommand]
 	private void ReconcileSelection()
 	{
-		var paths = SelectedPaths(file => !file.IsOpened);
+		var shown = SelectedPaths(file => !file.IsOpened);
 
-		if (paths.Length == 0)
+		if (shown.Length == 0)
 		{
 			return;
 		}
 
-		Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Reconcile", paths), "Reconcile", async change =>
+		// Reconcile pairs a move only when both its paths are given, and the list shows just the new one.
+		var paths = SelectedFiles()
+			.Where(file => !file.IsOpened)
+			.SelectMany(file => new[] { file.Path, file.Status.MoveSource, file.Status.MoveTarget })
+			.Where(path => path.Length > 0)
+			.Distinct()
+			.ToArray();
+
+		Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Reconcile", shown), "Reconcile", async change =>
 		{
 			await Workspace.Main.RunAsync("Reconciling", async () =>
 			{

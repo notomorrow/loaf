@@ -16,4 +16,12 @@ public sealed partial class HistoryView : UserControl
 			model.Workspace.InspectRevision(item.File);
 		}
 	}
+
+	private void OnFilesDoubleTapped(object? sender, TappedEventArgs e)
+	{
+		if (DataContext is HistoryViewModel model && (e.Source as Control)?.DataContext is ChangeFileItem item)
+		{
+			_ = model.Workspace.OpenDiffAsync(() => model.Workspace.Versions.CompareRevisionAsync(item.File));
+		}
+	}
 }

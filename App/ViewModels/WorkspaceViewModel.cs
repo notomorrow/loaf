@@ -3,6 +3,8 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Loaf.Bridge;
+using Loaf.Compare;
+using Loaf.Services;
 
 namespace Loaf.ViewModels;
 
@@ -63,6 +65,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	/// <summary>The right-hand panel's whole-file preview, for a file from the Workspace or Depot tree.</summary>
 	public PreviewViewModel Preview { get; }
 
+	/// <summary>Gets versions of this workspace's files to compare and merge.</summary>
+	public WorkspaceFiles Versions => new(Main.Core, Root);
+
 	/// <summary>What the right-hand panel shows: diff or preview, or empty when it's closed and takes no room.</summary>
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(IsInspectorOpen), nameof(IsInspectorDocked), nameof(ShowsDiff), nameof(ShowsPreview))]
@@ -88,6 +93,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	/// <summary>changes, history, workspace or depot, and the path shown, so a second click on it does nothing.</summary>
 	private string mInspectedFrom = "";
 	private string mInspectedKey = "";
+
+	/// <summary>Reads the file in the panel's diff again for a compare window, where it can be edited.</summary>
+	private Func<Task<DiffRequest>>? mReadInspected;
 
 	[ObservableProperty]
 	public partial string Name { get; set; }
@@ -660,6 +668,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		}
 
 		Show("diff", "changes", file.Path, "Changes · against its base revision", "\uE8F1");
+		mReadInspected = () => Versions.CompareLocalAsync(file.Status);
 		_ = Diff.LoadLocalAsync(this, file);
 	}
 
@@ -675,7 +684,80 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		}
 
 		Show("diff", "history", key, $"History · #{file.Change} against the revision before", "\uE81C");
+		mReadInspected = () => Versions.CompareRevisionAsync(file);
 		_ = Diff.LoadRevisionAsync(this, file);
+	}
+
+	/// <summary>The panel's diff in a compare window.</summary>
+	[RelayCommand]
+	private Task OpenInspectedDiff() => mReadInspected is { } read ? OpenDiffAsync(read) : Task.CompletedTask;
+
+	/// <summary>Opens two versions of a file in a compare window.</summary>
+	public Task OpenDiffAsync(Func<Task<DiffRequest>> read) => Main.RunAsync("Comparing", async () => Main.Host?.ShowDiff(await read()));
+
+	/// <summary>Merges files that need resolve, a window for each in turn. Closing one without saving stops there.</summary>
+	public async Task MergeAsync(IReadOnlyList<string> paths)
+	{
+		var files = Versions;
+		var saved = 0;
+		var marked = new List<string>();
+
+		foreach (var path in paths)
+		{
+			MergeCopy? copy = null;
+			MergeRequest? request = null;
+			var problem = "";
+
+			await Main.RunAsync("Getting the versions to merge", async () =>
+			{
+				(copy, problem) = await files.CopyOutAsync(path);
+				request = copy is null ? null : await files.ToMergeAsync(copy);
+			});
+
+			if (copy is null || request is null)
+			{
+				if (problem.Length > 0)
+				{
+					Main.Toast("warning", "Nothing to merge", problem);
+				}
+
+				continue;
+			}
+
+			var outcome = MergeOutcome.NotSaved;
+
+			try
+			{
+				outcome = Main.Host is { } host ? await host.ShowMergeAsync(request) : outcome;
+			}
+			finally
+			{
+				WorkspaceFiles.Discard(copy);
+			}
+
+			if (outcome == MergeOutcome.NotSaved)
+			{
+				break;
+			}
+
+			saved++;
+
+			if (outcome == MergeOutcome.SavedWithMarkers)
+			{
+				marked.Add(Fmt.FileName(path));
+			}
+
+			await AfterChangeAsync();
+		}
+
+		if (marked.Count > 0)
+		{
+			Main.Toast("warning", $"{string.Join(", ", marked)} still {(marked.Count == 1 ? "has" : "have")} conflict markers", "Crumb counts a file saved this way as resolved, so fix them before you submit.");
+		}
+		else if (saved > 0)
+		{
+			Main.Toast("success", saved == 1 ? $"Resolved {Fmt.FileName(paths[0])}" : $"Resolved {saved} files", saved < paths.Count ? $"{paths.Count - saved} still to do" : "");
+		}
 	}
 
 	/// <summary>A whole file from a tree: as it is on disk from the workspace tree, at head from the depot tree.</summary>

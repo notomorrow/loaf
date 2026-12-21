@@ -410,19 +410,40 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	private async Task Resolve(string mode)
 	{
 		var paths = SelectedPaths(file => file.NeedsResolve);
+		string[] conflicts = [];
 
 		await Workspace.Main.RunAsync("Resolving", async () =>
 		{
 			var result = await Workspace.Call<ResolveDto>("ws.resolve", new { paths, mode });
 			var files = result.Files ?? [];
 			var resolved = files.Count(file => file.Outcome == "resolved");
-			var other = files.FirstOrDefault(file => file.Outcome != "resolved");
-			Workspace.Main.Toast(other is null ? "success" : "warning",
-				files.Count == 0 ? "Nothing needed resolving" : $"Resolved {resolved} of {files.Count} file(s)",
-				other is null ? "" : $"{other.Path}: {other.Detail}");
+			conflicts = [.. files.Where(file => file.Outcome == "conflicts").Select(file => file.Path)];
+			var other = files.FirstOrDefault(file => file.Outcome is not ("resolved" or "conflicts"));
+
+			// Files with conflicts open to be merged, which says enough.
+			if (other is not null || conflicts.Length == 0 || resolved > 0)
+			{
+				Workspace.Main.Toast(other is null ? "success" : "warning",
+					files.Count == 0 ? "Nothing needed resolving" : $"Resolved {resolved} of {files.Count} file(s)",
+					other is null ? "" : $"{other.Path}: {other.Detail}");
+			}
 		});
 		await Workspace.AfterChangeAsync();
+		await Workspace.MergeAsync(conflicts);
 	}
+
+	/// <summary>Merges the selected files that need resolve in a window.</summary>
+	[RelayCommand]
+	private Task Merge() => Workspace.MergeAsync(SelectedPaths(file => file.NeedsResolve));
+
+	/// <summary>Opens the focused file against its base in a compare window.</summary>
+	[RelayCommand]
+	private Task Compare() => SelectedFiles().FirstOrDefault() is { } file ? OpenAsync(file, merge: false) : Task.CompletedTask;
+
+	/// <summary>What a double-click does: merges a file that needs resolve, and compares any other with its base.</summary>
+	public Task OpenAsync(FileRow file, bool merge = true) => merge && file.NeedsResolve
+		? Workspace.MergeAsync([file.Path])
+		: Workspace.OpenDiffAsync(() => Workspace.Versions.CompareLocalAsync(file.Status));
 
 	[RelayCommand]
 	private void Add()

@@ -27,13 +27,17 @@ public sealed class TextMateColorizer(TextView view) : DocumentColorizingTransfo
 	private CancellationTokenSource? mWork;
 
 	/// <summary>Starts colouring text with the grammar for scope, in the dark or light theme; an empty scope leaves it
-	/// plain.</summary>
-	public void Apply(string text, string scope, bool dark)
+	/// plain. With keep, the colours from before stay until the new ones are in, as when text is typed.</summary>
+	public void Apply(string text, string scope, bool dark, bool keep = false)
 	{
 		mWork?.Cancel();
 		mWork = null;
-		mTokens = null;
-		view.Redraw();
+
+		if (!keep)
+		{
+			mTokens = null;
+			view.Redraw();
+		}
 
 		if (scope.Length == 0 || text.Length == 0)
 		{
@@ -57,6 +61,19 @@ public sealed class TextMateColorizer(TextView view) : DocumentColorizingTransfo
 				}
 			});
 		}, cancel);
+	}
+
+	/// <summary>Moves the colours below a line along with their lines when text with line breaks is taken out after it
+	/// or put in, so they stay right until the new ones are in.</summary>
+	public void Shift(int line, int removed, int inserted)
+	{
+		if (mTokens is not { } all || removed == inserted || line > all.Length)
+		{
+			return;
+		}
+
+		var rest = Math.Min(all.Length, line + removed);
+		mTokens = [.. all.AsSpan(0, line), .. new int[]?[inserted], .. all.AsSpan(rest)];
 	}
 
 	private static (int[]?[]? Tokens, IBrush?[] Brushes) Tokenize(string text, string scope, bool dark, CancellationToken cancel)

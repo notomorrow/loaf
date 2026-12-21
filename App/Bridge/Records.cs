@@ -144,7 +144,14 @@ public sealed record ReconcilePlanDto(string Path = "", string Action = "", File
 
 public sealed record ReconcileDto(List<ReconcilePlanDto>? Planned = null, int Opened = 0, List<OpenedRecordDto>? Refused = null, int Skipped = 0, bool Preview = false);
 
-public sealed record ResolvedDto(string Path = "", string Outcome = "", int Conflicts = 0, string Detail = "");
+public sealed record ResolvedDto(
+	string Path = "",
+	string LocalPath = "",
+	string Outcome = "",
+	ulong Base = 0,
+	ulong Theirs = 0,
+	int Conflicts = 0,
+	string Detail = "");
 
 public sealed record ResolveDto(List<ResolvedDto>? Files = null);
 

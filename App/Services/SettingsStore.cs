@@ -49,16 +49,16 @@ public sealed class SettingsStore
 
 	public bool HasSavedApiKey => File.Exists(ApiKeyPath);
 
-	private static string DefaultPath()
+	private static string DefaultPath() => Path.Combine(DefaultFolder(), "Loaf.json");
+
+	/// <summary>Crumb's own config folder, or the one CRUMB_CONFIG_FOLDER names.</summary>
+	public static string DefaultFolder()
 	{
 		var folder = Environment.GetEnvironmentVariable("CRUMB_CONFIG_FOLDER");
 
-		if (string.IsNullOrEmpty(folder))
-		{
-			folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Crumb");
-		}
-
-		return Path.Combine(folder, "Loaf.json");
+		return string.IsNullOrEmpty(folder)
+			? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Crumb")
+			: folder;
 	}
 
 	/// <summary>Uses the folder Crumb keeps its credentials in, once loafcore has said where that is.</summary>

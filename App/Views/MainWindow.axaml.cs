@@ -10,6 +10,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Loaf.ViewModels;
+using Loaf.Compare;
 
 namespace Loaf.Views;
 
@@ -256,6 +257,18 @@ public sealed partial class MainWindow : Window, IUiHost
 		{
 			app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
 		}
+	}
+
+	public void ShowDiff(DiffRequest request) => CompareWindow.ForDiff(request).Show();
+
+	public async Task<MergeOutcome> ShowMergeAsync(MergeRequest request)
+	{
+		var window = CompareWindow.ForMerge(request);
+		var closed = new TaskCompletionSource();
+		window.Closed += (_, _) => closed.SetResult();
+		window.Show();
+		await closed.Task;
+		return window.Outcome;
 	}
 
 	public void ShowInspectorWindow(WorkspaceViewModel workspace)

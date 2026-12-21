@@ -20,6 +20,7 @@ made outside it the moment they land, so a person or an agent running `crumb` in
   command would print. Loaf never builds a wire message. The API is in [LoafCore.h](Core/Include/LoafCore.h).
 - **`App/`** is the Avalonia app. It never blocks on the network: requests run on the worker of their session, one
   per server and one per workspace, and come back as events.
+- **`Diff/`** is the diff and the three-way merge, plain C# with no UI in it. `App/Compare/` has their windows.
 
 ## Build and run
 
@@ -34,6 +35,18 @@ tree is built on, `SyncOptions::bAllowMassDelete`, which a sync the person confi
 
 `-Config Debug|Development|Shipping` picks loafcore's build, `-Publish` makes a self-contained `Build/Publish/`, and
 `-Tools` also builds `crumb.exe` and `crumbd.exe` from the same sources.
+
+### Tests
+
+```powershell
+./build.ps1 -Tools
+dotnet test Tests/Diff -c Release
+dotnet test Tests/Ui -c Release
+```
+
+`Tests/Diff` checks the diff and the merge, partly against `git merge-file` on made-up files; `LOAF_FUZZ=300` tries
+more of them. `Tests/Ui` runs the real windows offscreen, with keys and clicks, and against a `crumbd` of its own when
+`-Tools` has built one. `LOAF_SHOTS=<folder>` keeps pictures of the windows.
 
 ## Releases and updates
 
@@ -93,8 +106,91 @@ starts over.
 - The panel resizes from its edge, closes with Esc or its ✕, and pops out into a window of its own for a second
   screen. **Open** hands the file to its app; a depot revision goes as a copy under your temp folder.
 
+Double-click a file, or press Ctrl+D, to compare it in a window of its own. A file that needs resolve opens in the
+merge window instead.
+
 The servers sidebar is hidden to give the lists the room. The back arrow beside a workspace's name, or Alt+Home, goes
 to the start screen, which lists every server and its workspaces; Ctrl+Shift+B brings the sidebar back.
+
+## Comparing and merging
+
+**The diff window** shows two versions side by side or as one (**Split** and **Unified**, Ctrl+\\), with the changed
+words marked in each line. The version on this machine can be edited right there. An arrow beside each change puts the
+old lines back, and Ctrl+S saves.
+
+**The merge window** has yours on the left, theirs on the right and the result between them. The result is an editor:
+type in it wherever you like. A line's colour says where it came from:
+
+| Colour | Is |
+| --- | --- |
+| Red | A conflict, still open |
+| Blue | From yours |
+| Purple | From theirs |
+| Teal | The same change on both sides |
+| Amber | Merged word by word, to check |
+| Grey | Typed by hand |
+
+Each change has a tick beside it, on its own side. Tick yours, theirs or both, and untick to leave one out. **Unified**
+shows the result alone, with open conflicts between markers and buttons on each. **Base** adds the version both sides
+started from.
+
+What the merge does by itself:
+
+- Changes to different lines go in, also when they touch. A line both sides added at one place goes in once.
+- Where both sides changed the same lines but different words, both go in, and the result is marked to check.
+- Anything else is a conflict, cut down to the lines that really differ.
+- Undo goes back over choices as well as typing. Lines typed beside a conflict leave it open.
+- Line endings, the byte order mark, the last line break and bytes that aren't UTF-8 stay as they are.
+- A merge with open conflicts can only be saved with markers around them, and Loaf says so first.
+
+| Keys | In both windows |
+| --- | --- |
+| F8, Shift F8 | Next and previous change; in a merge, conflict |
+| Alt Down, Alt Up | Next and previous change of any kind |
+| Ctrl \\ | Split or unified |
+| Ctrl F | Find |
+| Ctrl S | Save |
+| Esc | Close |
+
+| Keys | In the merge window |
+| --- | --- |
+| Alt 1, Alt 2 | Yours, theirs |
+| Alt 3, Alt 4 | Both, yours first or theirs first |
+| Alt 5 | Both, merged by word |
+| Alt 0 | Neither: the lines as they were |
+| Alt Enter | Looks right, go to the next one |
+| Ctrl B | Show the base |
+
+### From other programs
+
+An installed Loaf is `%LOCALAPPDATA%\Loaf\current\Loaf.exe`.
+
+```
+Loaf diff <left> <right>                    compare two files; edits to the right one can be saved
+Loaf diff <file>                            compare a workspace file with the revision it came from
+Loaf merge <base> <theirs> <yours> <out>    merge, and write the result to <out>
+Loaf resolve <file>                         merge a workspace file that needs resolve, and record it
+```
+
+`merge` and `resolve` exit with 0 when the file is merged, 1 when the window was closed or conflict markers were left
+in, and 2 when something went wrong. `merge --auto` opens no window when nothing needs a look. `Loaf --help` has the
+other options.
+
+- **crumb:** `crumb resolve -Tool -MergeTool "Loaf merge {Base} {Theirs} {Yours} {Out}"`
+- **beans and Chimera** look for Loaf in `LOAF_EXE`, then where it installs, then on the `PATH`.
+- **git**, in `~/.gitconfig`:
+
+```ini
+[merge]
+	tool = loaf
+[mergetool "loaf"]
+	cmd = \"$LOCALAPPDATA/Loaf/current/Loaf.exe\" merge \"$BASE\" \"$REMOTE\" \"$LOCAL\" \"$MERGED\" --name \"$MERGED\" --auto
+	trustExitCode = true
+[diff]
+	tool = loaf
+[difftool "loaf"]
+	cmd = \"$LOCALAPPDATA/Loaf/current/Loaf.exe\" diff \"$LOCAL\" \"$REMOTE\" --name \"$MERGED\"
+```
 
 ## Live updates
 
@@ -116,6 +212,7 @@ change feed yet for pushing them sooner.
 | F5, Ctrl R | Refresh |
 | Ctrl Shift S | Sync… |
 | Ctrl Enter | Submit, in the description box |
+| Ctrl D | Compare the selected file, in Changes |
 | Ctrl 1, 2, 3 | Changes, History, Team |
 | Ctrl 4, 5 | The Workspace tree, the Depot tree |
 | Ctrl B | Show or hide the file trees |

@@ -383,6 +383,12 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		}
 	}
 
+	/// <summary>Opens the selected file against the revision it came from in a compare window.</summary>
+	[RelayCommand]
+	private Task Compare() => SelectedRows.OfType<TreeRow>().FirstOrDefault(row => !row.IsFolder) is { } row
+		? Workspace.OpenDiffAsync(() => Workspace.Versions.CompareLocalAsync(System.IO.Path.Combine(Workspace.Root, row.Path)))
+		: Task.CompletedTask;
+
 	[RelayCommand]
 	private void ShowHistory()
 	{

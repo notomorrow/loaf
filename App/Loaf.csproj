@@ -20,6 +20,8 @@
     <TieredPGO>true</TieredPGO>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The diff and merge panels are only made in code, with the files they show. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <!-- Which build of loafcore to copy beside the app: Debug, Development or Shipping. -->
     <LoafCoreConfig Condition="'$(LoafCoreConfig)' == ''">Development</LoafCoreConfig>
     <LoafCorePath>$(MSBuildThisFileDirectory)..\Build\Core\bin\$(LoafCoreConfig)\loafcore.dll</LoafCorePath>
@@ -40,7 +42,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Diff\Loaf.Diff.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AssemblyMetadata Include="LoafUpdateFeed" Value="$(LoafUpdateFeed)" />
+    <InternalsVisibleTo Include="Loaf.Ui.Tests" />
   </ItemGroup>
 
   <ItemGroup>

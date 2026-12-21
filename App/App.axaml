@@ -43,11 +43,6 @@
           <SolidColorBrush x:Key="StateResolve" Color="#F27A7A" />
           <SolidColorBrush x:Key="StateOk" Color="#93CF8F" />
 
-          <SolidColorBrush x:Key="DiffAddBack" Color="#2293CF8F" />
-          <SolidColorBrush x:Key="DiffAddGutter" Color="#3893CF8F" />
-          <SolidColorBrush x:Key="DiffRemoveBack" Color="#22EC8A7C" />
-          <SolidColorBrush x:Key="DiffRemoveGutter" Color="#38EC8A7C" />
-          <SolidColorBrush x:Key="DiffHunkBack" Color="#1A7AB0E6" />
         </ResourceDictionary>
 
         <!-- Brioche: the light theme. Cream crumb, a toasted accent. -->
@@ -86,11 +81,6 @@
           <SolidColorBrush x:Key="StateResolve" Color="#C93838" />
           <SolidColorBrush x:Key="StateOk" Color="#3C8A3A" />
 
-          <SolidColorBrush x:Key="DiffAddBack" Color="#1F3C8A3A" />
-          <SolidColorBrush x:Key="DiffAddGutter" Color="#333C8A3A" />
-          <SolidColorBrush x:Key="DiffRemoveBack" Color="#1FC2483A" />
-          <SolidColorBrush x:Key="DiffRemoveGutter" Color="#33C2483A" />
-          <SolidColorBrush x:Key="DiffHunkBack" Color="#142F6FB3" />
         </ResourceDictionary>
 
       </ResourceDictionary.ThemeDictionaries>

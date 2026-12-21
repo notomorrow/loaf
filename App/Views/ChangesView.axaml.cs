@@ -16,4 +16,12 @@ public sealed partial class ChangesView : UserControl
 			model.Workspace.InspectLocal(file);
 		}
 	}
+
+	private void OnListDoubleTapped(object? sender, TappedEventArgs e)
+	{
+		if (DataContext is ChangesViewModel model && (e.Source as Control)?.DataContext is FileRow file)
+		{
+			_ = model.OpenAsync(file);
+		}
+	}
 }

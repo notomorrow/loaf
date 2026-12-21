@@ -77,7 +77,7 @@
         </StackPanel>
 
         <Border Grid.Row="1" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
-          <ListBox Classes="rows" ItemsSource="{Binding DetailFiles}" SelectedItem="{Binding SelectedFile}" Tapped="OnFilesTapped">
+          <ListBox Classes="rows" ItemsSource="{Binding DetailFiles}" SelectedItem="{Binding SelectedFile}" Tapped="OnFilesTapped" DoubleTapped="OnFilesDoubleTapped">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:ChangeFileItem">
                 <Grid ColumnDefinitions="68,*,Auto" Height="24">

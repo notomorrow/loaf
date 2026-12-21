@@ -1,0 +1,247 @@
+using Loaf.Bridge;
+using Loaf.Diff;
+using Loaf.Services;
+
+namespace Loaf.Compare;
+
+/// <summary>A file of a workspace that needs resolve, copied out of Crumb to be merged.</summary>
+/// <param name="Folder">Where the three versions are, as base, theirs and yours.</param>
+/// <param name="Path">The opened file's path in the stream.</param>
+public sealed record MergeCopy(string Folder, string Path, string LocalPath, ulong Base, ulong Theirs);
+
+/// <summary>
+/// The versions of a workspace's files to compare or merge, and the way a finished merge goes back to Crumb.
+///
+/// Crumb resolves a file with a merge tool by running the tool and waiting for it, which would hold up everything else
+/// in the workspace for as long as someone takes to merge. So Loaf runs that twice, with itself as a tool that ends at
+/// once: first one that copies the versions out and says it failed, so nothing is recorded, and after the merge one
+/// that hands the result in, once it has checked that nothing it was made from has changed.
+/// </summary>
+public sealed class WorkspaceFiles(CrumbCore core, string root)
+{
+	/// <summary>Loaf's own first arguments when Crumb runs it as those tools.</summary>
+	public const string kCopyOut = "__copy-out";
+	public const string kHandIn = "__hand-in";
+
+	private const int kChanged = 3;
+
+	private readonly string mSession = Sessions.Workspace(root);
+
+	public string Root => root;
+
+	/// <summary>The root of the workspace a file is in, or null.</summary>
+	public static string? FindRoot(string file)
+	{
+		for (var folder = Path.GetDirectoryName(Path.GetFullPath(file)); folder is not null; folder = Path.GetDirectoryName(folder))
+		{
+			if (File.Exists(Path.Combine(folder, ".crumb", "Workspace.cdf")))
+			{
+				return folder.Replace('\\', '/');
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>A local file's path in the stream.</summary>
+	public string ToStreamPath(string file) => Path.GetRelativePath(root, Path.GetFullPath(file)).Replace('\\', '/');
+
+	private string ToLocalPath(string path) => Path.GetFullPath(Path.Combine(root, path));
+
+	/// <summary>A revision's bytes.</summary>
+	private async Task<TextFile> PrintAsync(string path, ulong change)
+	{
+		var temp = Path.Combine(Path.GetTempPath(), $"loaf-{Guid.NewGuid():N}");
+
+		try
+		{
+			await core.Call<PrintDto>(mSession, "ws.print", new { path, change, to = temp });
+			return TextFile.FromBytes(path, await File.ReadAllBytesAsync(temp));
+		}
+		finally
+		{
+			File.Delete(temp);
+		}
+	}
+
+	private static TextFile Nothing(string path) => TextFile.FromBytes(path, []);
+
+	/// <summary>A local file against the revision it is opened from, or the one the workspace has.</summary>
+	public async Task<DiffRequest> CompareLocalAsync(string file)
+	{
+		var path = ToStreamPath(file);
+		var status = await core.Call<StatusDto>(mSession, "ws.status", new { local = true });
+		return await CompareLocalAsync(status.Files?.FirstOrDefault(entry => string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase))
+			?? new FileStatusDto(path, "unchanged", Have: new HaveDto()));
+	}
+
+	public async Task<DiffRequest> CompareLocalAsync(FileStatusDto file)
+	{
+		var opened = file.Opened;
+		var local = ToLocalPath(opened is { MoveTarget.Length: > 0 } ? opened.MoveTarget : file.Path);
+		var from = opened is { MoveSource.Length: > 0 } ? opened.MoveSource : file.MoveSource.Length > 0 ? file.MoveSource : file.Path;
+		var is_new = opened is null ? file.Have is null && file.MoveSource.Length == 0 : opened.Base == 0;
+		var left = is_new ? Nothing(from) : await PrintAsync(from, opened?.Base ?? 0);
+		var exists = File.Exists(local);
+		var right = exists ? await Task.Run(() => TextFile.Read(local)) : Nothing(local);
+		var have = opened?.Base ?? file.Have?.Change ?? 0;
+		return new DiffRequest(
+			file.Path,
+			is_new ? "Not in the depot yet" : have > 0 ? $"{from}@{have}" : $"{from}, the revision you have",
+			left,
+			exists ? $"{file.Path} on this machine" : "Gone from this machine",
+			right,
+			right.IsWritable && !right.IsBinary);
+	}
+
+	/// <summary>A file as a submitted change left it against how it was before.</summary>
+	public async Task<DiffRequest> CompareRevisionAsync(FileRecordDto file)
+	{
+		var is_new = file.Action is "add" or "branch" or "moveadd" || file.Change <= 1;
+		var is_gone = file.Action is "delete" or "movedelete";
+		var before = is_new ? Task.FromResult(Nothing(file.Path)) : PrintAsync(file.Path, file.Change - 1);
+		var after = is_gone ? Task.FromResult(Nothing(file.Path)) : PrintAsync(file.Path, file.Change);
+		return new DiffRequest(
+			file.Path,
+			is_new ? "Not there before" : $"{file.Path} before @{file.Change}",
+			await before,
+			is_gone ? $"Deleted in @{file.Change}" : $"{file.Path}@{file.Change}",
+			await after,
+			false);
+	}
+
+	/// <summary>A tool command for Crumb: Loaf itself with a hidden argument and a folder.</summary>
+	private static string ToolCommand(string verb, string folder)
+	{
+		var exe = Environment.GetEnvironmentVariable("LOAF_EXE") is { Length: > 0 } named ? named : Environment.ProcessPath;
+		return $"\"{exe}\" {verb} \"{folder}\" {{Base}} {{Theirs}} {{Yours}} {{Out}}";
+	}
+
+	/// <summary>Copies the three versions of a file that needs resolve out of Crumb.</summary>
+	/// <returns>The copy, or null and why there is nothing to merge.</returns>
+	public async Task<(MergeCopy? Copy, string Problem)> CopyOutAsync(string path)
+	{
+		var folder = Directory.CreateTempSubdirectory("loaf-merge-").FullName;
+		ResolveDto result;
+
+		try
+		{
+			result = await core.Call<ResolveDto>(mSession, "ws.resolve", new { paths = new[] { path }, mode = "tool", mergeTool = ToolCommand(kCopyOut, folder) });
+		}
+		catch
+		{
+			Directory.Delete(folder, true);
+			throw;
+		}
+
+		if (result.Files?.FirstOrDefault() is not { } file)
+		{
+			Directory.Delete(folder, true);
+			return (null, $"{path} doesn't need resolve.");
+		}
+
+		if (!File.Exists(Path.Combine(folder, "yours")))
+		{
+			Directory.Delete(folder, true);
+			return (null, file.Detail.Length > 0 ? file.Detail : $"Crumb couldn't hand {path} over to merge ({file.Outcome}).");
+		}
+
+		return (new MergeCopy(folder, file.Path, file.LocalPath.Length > 0 ? file.LocalPath : file.Path, file.Base, file.Theirs), "");
+	}
+
+	/// <summary>The merge to show for a copy. Saving it resolves the file with Crumb.</summary>
+	public async Task<MergeRequest> ToMergeAsync(MergeCopy copy)
+	{
+		var name = Fmt.FileName(copy.LocalPath);
+
+		Task<TextFile> Read(string version) => Task.Run(() => TextFile.Read(Path.Combine(copy.Folder, version)));
+
+		return new MergeRequest(
+			copy.LocalPath,
+			await Read("base"),
+			await Read("yours"),
+			await Read("theirs"),
+			new MergeLabels(copy.Base > 0 ? $"{name}@{copy.Base}" : "no common version", "your open file", $"{name}@{copy.Theirs}"),
+			bytes => HandInAsync(copy, bytes),
+			"Saved with markers, the file still counts as resolved in Crumb, so fix them before you submit.");
+	}
+
+	/// <summary>Gives Crumb a merged file, which writes it to the workspace and records it. Returns what went wrong.</summary>
+	private async Task<string?> HandInAsync(MergeCopy copy, byte[] bytes)
+	{
+		try
+		{
+			await File.WriteAllBytesAsync(Path.Combine(copy.Folder, "result"), bytes);
+			var result = await core.Call<ResolveDto>(mSession, "ws.resolve", new { paths = new[] { copy.Path }, mode = "tool", mergeTool = ToolCommand(kHandIn, copy.Folder) });
+			var file = result.Files?.FirstOrDefault();
+
+			if (file is null)
+			{
+				return $"{copy.Path} was resolved somewhere else while you were merging, so this merge wasn't saved.";
+			}
+
+			return file.Outcome == "resolved" ? null : $"Crumb didn't take the merge: {file.Detail}";
+		}
+		catch (CoreException exception)
+		{
+			return $"Crumb didn't take the merge: {exception.Message}";
+		}
+	}
+
+	/// <summary>Drops a copy's files once its window has closed.</summary>
+	public static void Discard(MergeCopy copy)
+	{
+		try
+		{
+			Directory.Delete(copy.Folder, true);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			// Left for the system to clear with the other temporary files.
+		}
+	}
+
+	/// <summary>Runs Loaf as one of the two tools above, when that is what its arguments say.</summary>
+	/// <returns>The exit code, or null when they say something else.</returns>
+	public static int? RunAsTool(string[] args)
+	{
+		if (args.Length != 6 || args[0] is not (kCopyOut or kHandIn))
+		{
+			return null;
+		}
+
+		var folder = args[1];
+		(string Name, string File)[] versions = [("base", args[2]), ("theirs", args[3]), ("yours", args[4])];
+
+		try
+		{
+			if (args[0] == kCopyOut)
+			{
+				foreach (var (name, file) in versions)
+				{
+					File.WriteAllBytes(Path.Combine(folder, name), File.ReadAllBytes(file));
+				}
+
+				// Not a merge yet, so Crumb must record nothing.
+				return 1;
+			}
+
+			foreach (var (name, file) in versions)
+			{
+				if (!File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(folder, name))))
+				{
+					Console.WriteLine(name == "yours" ? "the file changed on disk while it was being merged" : "the workspace synced while the file was being merged");
+					return kChanged;
+				}
+			}
+
+			File.Copy(Path.Combine(folder, "result"), args[5], overwrite: true);
+			return 0;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			Console.WriteLine(exception.Message);
+			return 2;
+		}
+	}
+}

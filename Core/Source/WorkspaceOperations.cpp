@@ -649,10 +649,16 @@ ClientResult<JSONValue> ResolveWorkspaceFiles(OperationContext& context)
 	Workspace& workspace = GetWorkspace(context);
 	const Array<String> paths = ReadStrings(context.Arg("paths"));
 	const String mode = context.Arg("mode").ToString();
+	const String merge_tool = context.Arg("mergeTool").ToString();
 	ResolveOptions options;
 	options.Paths = AsSpan(paths);
 
-	if (mode == "theirs")
+	if (mode == "tool")
+	{
+		options.Mode = EResolveMode::Tool;
+		options.MergeTool = merge_tool.View();
+	}
+	else if (mode == "theirs")
 	{
 		options.Mode = EResolveMode::Theirs;
 	}

@@ -62,17 +62,6 @@
     </Setter>
   </Style>
 
-  <!-- Diff lines -->
-  <Style Selector="Border.d-add"><Setter Property="Background" Value="{DynamicResource DiffAddBack}" /></Style>
-  <Style Selector="Border.d-remove"><Setter Property="Background" Value="{DynamicResource DiffRemoveBack}" /></Style>
-  <Style Selector="Border.d-hunk"><Setter Property="Background" Value="{DynamicResource DiffHunkBack}" /></Style>
-  <Style Selector="Border.d-add Border.gutter"><Setter Property="Background" Value="{DynamicResource DiffAddGutter}" /></Style>
-  <Style Selector="Border.d-remove Border.gutter"><Setter Property="Background" Value="{DynamicResource DiffRemoveGutter}" /></Style>
-  <Style Selector="Border.d-add TextBlock.marker"><Setter Property="Foreground" Value="{DynamicResource StateAdd}" /></Style>
-  <Style Selector="Border.d-remove TextBlock.marker"><Setter Property="Foreground" Value="{DynamicResource StateDelete}" /></Style>
-  <Style Selector="Border.d-hunk TextBlock.code"><Setter Property="Foreground" Value="{DynamicResource StateEdit}" /></Style>
-  <Style Selector="Border.d-meta TextBlock.code"><Setter Property="Foreground" Value="{DynamicResource LoafTextFaint}" /><Setter Property="FontStyle" Value="Italic" /></Style>
-
   <!-- Things that arrive: start hidden and slide in once Ui.Reveal adds "shown" -->
   <Style Selector=":is(Control).reveal">
     <Setter Property="Opacity" Value="0" />

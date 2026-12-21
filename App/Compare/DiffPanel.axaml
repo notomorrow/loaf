@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Loaf.Compare"
+             x:Class="Loaf.Compare.DiffPanel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <!-- What changed, and how to look at it -->
+    <Border Padding="8,4" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Name="PreviousButton" Classes="ghost icon" Width="26" Height="26" ToolTip.Tip="Previous change (Shift+F8)">
+            <TextBlock Classes="icon" Text="&#xE70E;" FontSize="11" />
+          </Button>
+          <Button Name="NextButton" Classes="ghost icon" Width="26" Height="26" ToolTip.Tip="Next change (F8)">
+            <TextBlock Classes="icon" Text="&#xE70D;" FontSize="11" />
+          </Button>
+          <TextBlock Name="PositionText" Classes="caption muted" VerticalAlignment="Center" Margin="4,0,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="14,0" VerticalAlignment="Center">
+          <TextBlock Name="AddedText" Classes="mono k-add" FontWeight="SemiBold" />
+          <TextBlock Name="RemovedText" Classes="mono k-delete" FontWeight="SemiBold" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+          <ComboBox Name="WhitespaceBox" MinWidth="170" FontSize="12" BorderBrush="{DynamicResource LoafBorder}" ToolTip.Tip="Which whitespace counts as a change">
+            <ComboBoxItem Content="Whitespace counts" />
+            <ComboBoxItem Content="Ignore trailing space" />
+            <ComboBoxItem Content="Ignore space amount" />
+            <ComboBoxItem Content="Ignore all space" />
+          </ComboBox>
+          <Border Background="{DynamicResource LoafHover}" CornerRadius="4" Padding="2" VerticalAlignment="Center" ToolTip.Tip="Switch with Ctrl+\">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Name="SplitButton" Classes="seg" Content="Split" />
+              <ToggleButton Name="UnifiedButton" Classes="seg" Content="Unified" />
+            </StackPanel>
+          </Border>
+          <Button Name="SaveButton" Classes="accent" Content="Save" ToolTip.Tip="Save the right side (Ctrl+S)" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <c:NoticeBar x:Name="Notice" Grid.Row="1" />
+
+    <!-- What each side is -->
+    <Grid Name="Titles" Grid.Row="2" ColumnDefinitions="*,44,*,12" Height="26">
+      <TextBlock Name="LeftTitle" Classes="caption muted" Margin="12,0" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+      <TextBlock Name="RightTitle" Grid.Column="2" Classes="caption muted" Margin="12,0" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+    </Grid>
+
+    <Border Grid.Row="3" Background="{DynamicResource LoafCode}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+      <Panel>
+        <Grid Name="Split" ColumnDefinitions="*,Auto,*,Auto" />
+        <Grid Name="Unified" ColumnDefinitions="*,Auto" />
+        <StackPanel Name="Message" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="32" MaxWidth="460">
+          <TextBlock Classes="icon muted" Text="&#xE8A5;" FontSize="26" />
+          <TextBlock Name="MessageText" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" />
+        </StackPanel>
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

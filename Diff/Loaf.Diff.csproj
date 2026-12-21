@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Loaf's diff and merge: line and word diffs, the indent heuristic and the three-way merge. No UI, so the tests
+       and any other front end can use it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <RootNamespace>Loaf.Diff</RootNamespace>
+    <AssemblyName>Loaf.Diff</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loaf.Diff.Tests" />
+  </ItemGroup>
+
+</Project>

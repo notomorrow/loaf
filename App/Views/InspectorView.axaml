@@ -12,6 +12,10 @@
         <TextBlock Classes="icon faint" Text="{Binding InspectorIcon}" FontSize="12" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" Classes="caption muted" Text="{Binding InspectorCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding OpenInspectedDiffCommand}" IsVisible="{Binding ShowsDiff}"
+                  ToolTip.Tip="Open this diff in a compare window, where you can edit it (double-click the file)">
+            <TextBlock Classes="icon" Text="&#xE70F;" FontSize="11" />
+          </Button>
           <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding PopOutInspectorCommand}" IsVisible="{Binding !IsInspectorPoppedOut}"
                   ToolTip.Tip="Open in its own window">
             <TextBlock Classes="icon" Text="&#xE8A7;" FontSize="11" />

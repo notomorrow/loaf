@@ -101,6 +101,15 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           "Version $version"
 
+      # The same build that gets packed, with crumb and crumbd for the tests that need a server.
+      - name: Test
+        run: |
+          ./Loaf/build.ps1 -Config Shipping -Tools
+          dotnet test Loaf/Tests/Diff -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test Loaf/Tests/Ui -c Release -p:LoafCoreConfig=Shipping --blame-hang-timeout 5m
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Build and pack
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

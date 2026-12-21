@@ -65,6 +65,7 @@
           <MenuItem Header="Delete…" Command="{Binding DeleteCommand}" />
           <MenuItem Header="Get latest" Command="{Binding SyncSelectionCommand}" />
           <Separator />
+          <MenuItem Header="Compare with the depot" Command="{Binding CompareCommand}" />
           <MenuItem Header="History" Command="{Binding ShowHistoryCommand}" />
           <MenuItem Header="Show in Explorer" Command="{Binding RevealCommand}" />
           <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" />

@@ -1,5 +1,5 @@
 Build/
-App/bin/
-App/obj/
+**/bin/
+**/obj/
 *.user
 .vs/

@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Loaf.Bridge;
+using Loaf.Compare;
 using Loaf.Services;
 
 namespace Loaf.ViewModels;
@@ -17,6 +18,12 @@ public interface IUiHost
 
 	/// <summary>Closes Loaf as its close button does.</summary>
 	void Quit();
+
+	/// <summary>Opens two versions of a file in a compare window.</summary>
+	void ShowDiff(DiffRequest request);
+
+	/// <summary>Opens a merge in a window, and says once it closes whether it was saved.</summary>
+	Task<MergeOutcome> ShowMergeAsync(MergeRequest request);
 
 	/// <summary>Opens a workspace's right-hand panel in a window of its own.</summary>
 	void ShowInspectorWindow(WorkspaceViewModel workspace);

@@ -30,33 +30,12 @@ public sealed class Ui : AvaloniaObject
 				control.Classes.Add("k-" + kind);
 			}
 		});
-		DiffKindProperty.Changed.AddClassHandler<Control>((control, change) => SwapClass(control, "d-", change));
 		RevealProperty.Changed.AddClassHandler<Control>(OnRevealChanged);
 		FollowTailProperty.Changed.AddClassHandler<ListBox>(OnFollowTailChanged);
 	}
 
 	public static string? GetKind(Control control) => control.GetValue(KindProperty);
 	public static void SetKind(Control control, string? value) => control.SetValue(KindProperty, value);
-
-	/// <summary>Puts a <c>d-&lt;kind&gt;</c> class on a diff line: add, remove, context, hunk or meta.</summary>
-	public static readonly AttachedProperty<string?> DiffKindProperty =
-		AvaloniaProperty.RegisterAttached<Ui, Control, string?>("DiffKind");
-
-	public static string? GetDiffKind(Control control) => control.GetValue(DiffKindProperty);
-	public static void SetDiffKind(Control control, string? value) => control.SetValue(DiffKindProperty, value);
-
-	private static void SwapClass(Control control, string prefix, AvaloniaPropertyChangedEventArgs change)
-	{
-		if (change.OldValue is string old && old.Length > 0)
-		{
-			control.Classes.Remove(prefix + old);
-		}
-
-		if (change.NewValue is string kind && kind.Length > 0)
-		{
-			control.Classes.Add(prefix + kind);
-		}
-	}
 
 	/// <summary>Adds "reveal" now and "shown" a frame after the control arrives, so its entrance animates.</summary>
 	public static readonly AttachedProperty<bool> RevealProperty =

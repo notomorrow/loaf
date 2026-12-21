@@ -31,7 +31,8 @@
           <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE8AB;" FontSize="12" /><TextBlock Text="Resolve" /><TextBlock Classes="icon" Text="&#xE70D;" FontSize="8" /></StackPanel>
           <Button.Flyout>
             <MenuFlyout>
-              <MenuItem Header="Merge automatically" Command="{Binding ResolveCommand}" CommandParameter="auto" />
+              <MenuItem Header="Merge…" FontWeight="SemiBold" Command="{Binding MergeCommand}" ToolTip.Tip="Open the selected files in the merge window, one after the other" />
+              <MenuItem Header="Merge automatically, and show me conflicts" Command="{Binding ResolveCommand}" CommandParameter="auto" />
               <MenuItem Header="Take theirs" Command="{Binding ResolveCommand}" CommandParameter="theirs" />
               <MenuItem Header="Keep yours" Command="{Binding ResolveCommand}" CommandParameter="yours" />
               <MenuItem Header="Merge with conflict markers" Command="{Binding ResolveCommand}" CommandParameter="markers" />
@@ -66,10 +67,16 @@
 
       <!-- Files -->
       <Panel Grid.Row="1">
-        <ListBox Name="List" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple" IsVisible="{Binding !IsEmpty}" Tapped="OnListTapped"
+        <ListBox Name="List" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple" IsVisible="{Binding !IsEmpty}" Tapped="OnListTapped" DoubleTapped="OnListDoubleTapped"
                  SelectedItems="{Binding SelectedRows}" SelectedItem="{Binding FocusedRow}">
+          <ListBox.KeyBindings>
+            <KeyBinding Gesture="Ctrl+D" Command="{Binding CompareCommand}" />
+          </ListBox.KeyBindings>
           <ListBox.ContextMenu>
             <ContextMenu>
+              <MenuItem Header="Merge…" Command="{Binding MergeCommand}" IsVisible="{Binding HasResolveSelection}" />
+              <MenuItem Header="Compare with the depot" Command="{Binding CompareCommand}" InputGesture="Ctrl+D" />
+              <Separator />
               <MenuItem Header="Revert" Command="{Binding RevertCommand}" IsEnabled="{Binding HasOpenedSelection}" />
               <MenuItem Header="Lock" Command="{Binding LockCommand}" IsEnabled="{Binding HasOpenedSelection}" />
               <MenuItem Header="Unlock" Command="{Binding UnlockCommand}" IsEnabled="{Binding HasOpenedSelection}" />

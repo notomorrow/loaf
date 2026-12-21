@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Loaf.Compare"
+             x:Class="Loaf.Compare.MergePanel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+    <!-- What is left to decide, and how to look at it -->
+    <Border Padding="8,4" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Name="PreviousButton" Classes="ghost icon" Width="26" Height="26" ToolTip.Tip="Previous conflict (Shift+F8)">
+            <TextBlock Classes="icon" Text="&#xE70E;" FontSize="11" />
+          </Button>
+          <Button Name="NextButton" Classes="ghost icon" Width="26" Height="26" ToolTip.Tip="Next conflict (F8). Alt+Down stops at every change.">
+            <TextBlock Classes="icon" Text="&#xE70D;" FontSize="11" />
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="8,0" VerticalAlignment="Center">
+          <TextBlock Name="OpenText" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Name="WordsText" Classes="caption" VerticalAlignment="Center" ToolTip.Tip="Both sides changed the same lines but different words, so Loaf put both in. They're marked until you've checked them." />
+          <TextBlock Name="CleanText" Classes="caption faint" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+          <Button Name="AllButton" Classes="tool" ToolTip.Tip="Settle every open conflict one way">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="All conflicts" /><TextBlock Classes="icon" Text="&#xE70D;" FontSize="8" /></StackPanel>
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Name="AllYours" Header="Take yours for every open conflict" />
+                <MenuItem Name="AllTheirs" Header="Take theirs for every open conflict" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <ToggleButton Name="BaseButton" Classes="seg" Content="Base" ToolTip.Tip="Show the version both sides started from (Ctrl+B)" />
+          <Border Background="{DynamicResource LoafHover}" CornerRadius="4" Padding="2" VerticalAlignment="Center" ToolTip.Tip="Switch with Ctrl+\">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Name="SplitButton" Classes="seg" Content="Split" />
+              <ToggleButton Name="UnifiedButton" Classes="seg" Content="Unified" />
+            </StackPanel>
+          </Border>
+          <Button Name="SaveButton" Classes="accent" Content="Save merge" ToolTip.Tip="Save the result and close (Ctrl+S)" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <c:NoticeBar x:Name="Notice" Grid.Row="1" />
+
+    <!-- What each pane is, in its colour -->
+    <Grid Name="Titles" Grid.Row="2" Height="26">
+      <StackPanel Name="YoursTitle" Orientation="Horizontal" Spacing="7" Margin="12,0">
+        <Ellipse Width="8" Height="8" Fill="{DynamicResource StateEdit}" />
+        <TextBlock Text="Yours" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Name="YoursText" Classes="caption faint" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Name="ResultTitle" Orientation="Horizontal" Spacing="7" Margin="12,0">
+        <TextBlock Text="Result" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Name="ResultText" Classes="caption faint" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Name="TheirsTitle" Orientation="Horizontal" Spacing="7" Margin="12,0">
+        <Ellipse Width="8" Height="8" Fill="{DynamicResource StateMove}" />
+        <TextBlock Text="Theirs" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Name="TheirsText" Classes="caption faint" VerticalAlignment="Center" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="3" Background="{DynamicResource LoafCode}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+      <Panel>
+        <Grid Name="Panes" />
+        <StackPanel Name="Binary" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" Margin="32" MaxWidth="460">
+          <TextBlock Classes="icon muted" Text="&#xE8A5;" FontSize="26" />
+          <TextBlock Name="BinaryText" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+            <Button Name="KeepYours" Classes="subtle" Content="Keep yours" />
+            <Button Name="TakeTheirs" Classes="subtle" Content="Take theirs" />
+          </StackPanel>
+        </StackPanel>
+      </Panel>
+    </Border>
+
+    <Border Name="BaseHost" Grid.Row="4" Height="190" Background="{DynamicResource LoafCode}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+      <Grid Name="BaseGrid" RowDefinitions="24,*">
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="12,0">
+          <TextBlock Text="Base" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Name="BaseText" Classes="caption faint" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- The block the window is on, and what goes in the result for it -->
+    <Border Name="Decision" Grid.Row="5" Padding="12,5" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <TextBlock Name="DecisionTitle" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Name="DecisionText" Grid.Column="1" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Name="Choices" Grid.Column="2" Orientation="Horizontal" Spacing="2" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

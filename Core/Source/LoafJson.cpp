@@ -332,7 +332,10 @@ JSONValue ResolveResultToJson(const ResolveFilesResult& result)
 	{
 		JSONObject object;
 		object.Set("path", JSONValue(file.StreamPath.View()));
+		object.Set("localPath", JSONValue(file.LocalStreamPath.View()));
 		object.Set("outcome", JSONValue(Cli::GetResolveOutcomeWord(file.Outcome)));
+		object.Set("base", JSONValue(ToNumber(file.BaseChange)));
+		object.Set("theirs", JSONValue(ToNumber(file.TheirsChange)));
 		object.Set("conflicts", JSONValue(file.ConflictCount));
 		object.Set("detail", JSONValue(file.Detail.View()));
 		files.PushBack(JSONValue(std::move(object)));

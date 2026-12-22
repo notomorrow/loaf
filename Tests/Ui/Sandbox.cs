@@ -16,11 +16,24 @@ public sealed class Sandbox : IDisposable, ICollectionFixture<Sandbox>
 	/// <summary>The collection of the tests that use it: they share one, since loafcore starts once in a process.</summary>
 	public const string kName = "Crumb";
 
-	private static readonly string sRoot = Path.Combine(Path.GetTempPath(), $"loaf-tests-{Environment.ProcessId}");
+	private static readonly string sRoot = Path.Combine(TemporaryFolder(), $"loaf-tests-{Environment.ProcessId}");
 	private static readonly string sTools = FindTools();
 
 	private readonly Process? mServer;
 	private readonly string mAdasServer = "";
+
+	/// <summary>A program's file name on this system.</summary>
+	public static string Program(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
+
+	/// <summary>The Loaf beside the tests, built with them.</summary>
+	public static string LoafProgram { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../App/bin/Release/net10.0", Program("Loaf")));
+
+	/// <summary>The system's temporary folder, by the name crumb finds it under: a Mac's is behind a link.</summary>
+	private static string TemporaryFolder()
+	{
+		var folder = Path.GetTempPath();
+		return OperatingSystem.IsMacOS() && folder.StartsWith("/var/", StringComparison.Ordinal) ? "/private" + folder : folder;
+	}
 
 	/// <summary>The folder of the crumb and crumbd that build.ps1 -Tools built last.</summary>
 	private static string FindTools()
@@ -28,7 +41,7 @@ public sealed class Sandbox : IDisposable, ICollectionFixture<Sandbox>
 		var built = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../Build/Core/crumb"));
 		string[] configs = ["Development", "Shipping", "Debug"];
 		return configs.Select(config => Path.Combine(built, config))
-			.OrderByDescending(folder => File.GetLastWriteTimeUtc(Path.Combine(folder, "crumbd.exe")))
+			.OrderByDescending(folder => File.GetLastWriteTimeUtc(Path.Combine(folder, Program("crumbd"))))
 			.First();
 	}
 
@@ -42,27 +55,41 @@ public sealed class Sandbox : IDisposable, ICollectionFixture<Sandbox>
 		AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteFolder();
 
 		// loafcore asks the C runtime, which took its own copy of the environment when the process started.
+		nint set;
+
 		if (OperatingSystem.IsWindows())
 		{
-			SetRuntimeVariable("CRUMB_CONFIG_FOLDER", folder);
+			SetWindowsVariable("CRUMB_CONFIG_FOLDER", folder);
+			set = GetWindowsVariable("CRUMB_CONFIG_FOLDER");
+		}
+		else
+		{
+			SetUnixVariable("CRUMB_CONFIG_FOLDER", folder, 1);
+			set = GetUnixVariable("CRUMB_CONFIG_FOLDER");
+		}
 
-			if (Marshal.PtrToStringAnsi(GetRuntimeVariable("CRUMB_CONFIG_FOLDER")) != folder)
-			{
-				throw new InvalidOperationException("The tests would read this machine's own Crumb config, so they stop here.");
-			}
+		if (Marshal.PtrToStringAnsi(set) != folder)
+		{
+			throw new InvalidOperationException("The tests would read this machine's own Crumb config, so they stop here.");
 		}
 	}
 
 	[DllImport("ucrtbase.dll", EntryPoint = "_putenv_s", CharSet = CharSet.Ansi)]
-	private static extern int SetRuntimeVariable(string name, string value);
+	private static extern int SetWindowsVariable(string name, string value);
 
 	[DllImport("ucrtbase.dll", EntryPoint = "getenv", CharSet = CharSet.Ansi)]
-	private static extern nint GetRuntimeVariable(string name);
+	private static extern nint GetWindowsVariable(string name);
+
+	[DllImport("libc", EntryPoint = "setenv", CharSet = CharSet.Ansi)]
+	private static extern int SetUnixVariable(string name, string value, int overwrite);
+
+	[DllImport("libc", EntryPoint = "getenv", CharSet = CharSet.Ansi)]
+	private static extern nint GetUnixVariable(string name);
 
 	public Sandbox()
 	{
 		// build.ps1 -Tools builds these; without them there is no server to test against.
-		if (!File.Exists(Path.Combine(sTools, "crumbd.exe")) || !File.Exists(Path.Combine(sTools, "crumb.exe")))
+		if (!File.Exists(Path.Combine(sTools, Program("crumbd"))) || !File.Exists(Path.Combine(sTools, Program("crumb"))))
 		{
 			return;
 		}
@@ -194,7 +221,7 @@ public sealed class Sandbox : IDisposable, ICollectionFixture<Sandbox>
 
 	private static Process Start(string tool, string folder, string who, string[] args)
 	{
-		var start = new ProcessStartInfo(Path.Combine(sTools, tool + ".exe"), args)
+		var start = new ProcessStartInfo(Path.Combine(sTools, Program(tool)), args)
 		{
 			WorkingDirectory = folder,
 			RedirectStandardOutput = true,

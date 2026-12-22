@@ -13,7 +13,7 @@ namespace Loaf.Ui.Tests;
 [Collection(Sandbox.kName)]
 public sealed class WorkspaceTests(Sandbox sandbox)
 {
-	static WorkspaceTests() => Environment.SetEnvironmentVariable("LOAF_EXE", Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../App/bin/Release/net10.0/Loaf.exe")));
+	static WorkspaceTests() => Environment.SetEnvironmentVariable("LOAF_EXE", Sandbox.LoafProgram);
 
 	private static WorkspaceFiles Ada => new(CrumbCore.Instance, Sandbox.Workspace("ada"));
 

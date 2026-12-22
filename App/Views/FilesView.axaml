@@ -38,7 +38,7 @@
         <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of the file or folder">
           <TextBlock Classes="icon" Text="&#xE81C;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding RevealCommand}" ToolTip.Tip="Show in Explorer">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding RevealCommand}" ToolTip.Tip="{OnPlatform 'Show in Explorer', macOS='Show in Finder'}">
           <TextBlock Classes="icon" Text="&#xE838;" FontSize="13" />
         </Button>
       </StackPanel>
@@ -67,7 +67,7 @@
           <Separator />
           <MenuItem Header="Compare with the depot" Command="{Binding CompareCommand}" />
           <MenuItem Header="History" Command="{Binding ShowHistoryCommand}" />
-          <MenuItem Header="Show in Explorer" Command="{Binding RevealCommand}" />
+          <MenuItem Header="{OnPlatform 'Show in Explorer', macOS='Show in Finder'}" Command="{Binding RevealCommand}" />
           <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" />
         </ContextMenu>
       </ListBox.ContextMenu>

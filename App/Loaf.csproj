@@ -19,12 +19,16 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <TieredPGO>true</TieredPGO>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <!-- Every published Loaf has .NET inside it, so no one has to install it. -->
+    <PublishSelfContained>true</PublishSelfContained>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- The diff and merge panels are only made in code, with the files they show. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <!-- Which build of loafcore to copy beside the app: Debug, Development or Shipping. -->
     <LoafCoreConfig Condition="'$(LoafCoreConfig)' == ''">Development</LoafCoreConfig>
-    <LoafCorePath>$(MSBuildThisFileDirectory)..\Build\Core\bin\$(LoafCoreConfig)\loafcore.dll</LoafCorePath>
+    <LoafCoreFile>loafcore.dll</LoafCoreFile>
+    <LoafCoreFile Condition="$([MSBuild]::IsOSPlatform('OSX'))">libloafcore.dylib</LoafCoreFile>
+    <LoafCorePath>$(MSBuildThisFileDirectory)..\Build\Core\bin\$(LoafCoreConfig)\$(LoafCoreFile)</LoafCorePath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -38,6 +42,8 @@
     <PackageReference Include="TextMateSharp.Grammars" Version="2.0.2" />
     <!-- Installs Loaf and updates it from the GitHub releases Scripts/Pack.ps1 makes. Keep vpk on the same version. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- The icons where Windows' own icon fonts are missing. It has the same characters. Only the font is used. -->
+    <PackageReference Include="Uno.Fonts.Fluent" Version="2.10.1" ExcludeAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="Avalonia.Diagnostics" Version="11.3.20" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 
@@ -52,13 +58,14 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Condition="Exists('Assets')" />
+    <AvaloniaResource Include="$(PkgUno_Fonts_Fluent)\lib\netstandard1.0\Uno.Fonts.Fluent\Fonts\uno-fluentui-assets.ttf" Link="Assets\Icons.ttf" />
     <!-- Loaf's own TextMate grammars, which the file preview loads from beside the app. -->
     <None Include="Grammars\**" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(LoafCorePath)" Link="loafcore.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(LoafCorePath)')" />
+    <None Include="$(LoafCorePath)" Link="$(LoafCoreFile)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(LoafCorePath)')" />
   </ItemGroup>
 
   <Target Name="WarnMissingLoafCore" BeforeTargets="Build" Condition="!Exists('$(LoafCorePath)')">
-    <Warning Text="loafcore.dll is not built yet ($(LoafCorePath)). Run build.ps1, or Loaf will start without Crumb." />
+    <Warning Text="$(LoafCoreFile) is not built yet ($(LoafCorePath)). Run build.ps1, or Loaf will start without Crumb." />
   </Target>
 
 </Project>

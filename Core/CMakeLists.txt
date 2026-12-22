@@ -41,6 +41,15 @@ cr_target_link_modules(loafcore Crumb.Cli)
 cr_set_warnings(loafcore)
 target_compile_options(loafcore PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)
 
+if(APPLE)
+	# Crumb's own operator new and delete are for its programs. In a library they are on one side only: libc++, which is
+	# outside it, makes some of the strings and paths that are freed in here, and .NET's libraries share its symbols. So
+	# loafcore goes without them, and exports only the C API, as the DLL does.
+	set_source_files_properties("${_loaf_crumb_root}/Source/Core/Memory/GlobalNew.cpp"
+		TARGET_DIRECTORY Core PROPERTIES HEADER_FILE_ONLY ON)
+	target_link_options(loafcore PRIVATE "LINKER:-exported_symbol,_Loaf*")
+endif()
+
 # The front end looks for the library beside itself, so the build puts it in one folder whatever the configuration.
 set_target_properties(loafcore PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"

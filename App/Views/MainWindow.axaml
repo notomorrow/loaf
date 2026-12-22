@@ -175,8 +175,10 @@
 
       <!-- Title bar: the workspace's bar, its name, where it's synced and its actions, sits in the window chrome -->
       <Border Name="TitleBar" Background="{DynamicResource LoafChrome}" PointerPressed="OnTitleBarPressed" DoubleTapped="OnTitleBarDoubleTapped">
-        <Grid ColumnDefinitions="Auto,*,Auto,150" VerticalAlignment="Stretch">
-          <StackPanel Orientation="Horizontal" Spacing="6" Margin="6,0,0,0" VerticalAlignment="Center">
+        <!-- The window's own buttons are over the bar's right end on Windows and over its left end on a Mac. -->
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" VerticalAlignment="Stretch">
+          <Panel Grid.Column="3" Width="{OnPlatform 150, macOS=0}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="{OnPlatform '6,0,0,0', macOS='76,0,0,0'}" VerticalAlignment="Center">
             <Button Classes="ghost icon" Command="{Binding ToggleSidebarCommand}"
                     ToolTip.Tip="Show or hide the servers sidebar (Ctrl+Shift+B)">
               <TextBlock Classes="icon" Text="&#xE700;" FontSize="13" />

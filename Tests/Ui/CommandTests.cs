@@ -20,8 +20,7 @@ public sealed class CommandTests : IDisposable
 
 	private static (int Code, string Output) Loaf(params string[] args)
 	{
-		var exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../App/bin/Release/net10.0/Loaf.exe"));
-		using var process = Process.Start(new ProcessStartInfo(exe, args) { RedirectStandardOutput = true, UseShellExecute = false })!;
+		using var process = Process.Start(new ProcessStartInfo(Sandbox.LoafProgram, args) { RedirectStandardOutput = true, UseShellExecute = false })!;
 		var output = process.StandardOutput.ReadToEnd();
 		Assert.True(process.WaitForExit(20_000));
 		return (process.ExitCode, output);

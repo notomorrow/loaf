@@ -85,7 +85,7 @@
               <MenuItem Header="Resolve automatically" Command="{Binding ResolveCommand}" CommandParameter="auto" IsEnabled="{Binding HasResolveSelection}" />
               <Separator />
               <MenuItem Header="History of this file" Command="{Binding ShowFileHistoryCommand}" />
-              <MenuItem Header="Show in Explorer" Command="{Binding RevealCommand}" />
+              <MenuItem Header="{OnPlatform 'Show in Explorer', macOS='Show in Finder'}" Command="{Binding RevealCommand}" />
               <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" />
             </ContextMenu>
           </ListBox.ContextMenu>

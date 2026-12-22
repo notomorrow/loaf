@@ -38,20 +38,21 @@ function Enter-VisualStudioShell
 	if ($vcpkg) { $env:VCPKG_ROOT = $vcpkg }
 }
 
-$preset = @{ Debug = 'windows-debug'; Development = 'windows-dev'; Shipping = 'windows-shipping' }[$Config]
+$platform = if ($IsMacOS) { 'macos' } else { 'windows' }
+$preset = @{ Debug = "$platform-debug"; Development = "$platform-dev"; Shipping = "$platform-shipping" }[$Config]
 $dotnetConfig = if ($Config -eq 'Debug') { 'Debug' } else { 'Release' }
 
 if (-not $AppOnly)
 {
 	if (-not $env:VCPKG_ROOT) { throw 'VCPKG_ROOT is not set; Crumb builds its dependencies with vcpkg.' }
 
-	Enter-VisualStudioShell
+	if (-not $IsMacOS) { Enter-VisualStudioShell }
 	Push-Location (Join-Path $root 'Core')
 	try
 	{
 		if (-not (Test-Path (Join-Path $root 'Build/Core/build.ninja')))
 		{
-			cmake --preset windows
+			cmake --preset $platform
 			if ($LASTEXITCODE) { throw 'Configuring loafcore failed.' }
 		}
 
@@ -71,7 +72,8 @@ if ($env:MSBuildSdksPath -and -not (Test-Path $env:MSBuildSdksPath)) { Remove-It
 $project = Join-Path $root 'App/Loaf.csproj'
 if ($Publish)
 {
-	dotnet publish $project -c Release -r win-x64 -p:LoafCoreConfig=$Config -o (Join-Path $root 'Build/Publish')
+	$runtime = if ($IsMacOS) { if ((uname -m) -eq 'arm64') { 'osx-arm64' } else { 'osx-x64' } } else { 'win-x64' }
+	dotnet publish $project -c Release -r $runtime -p:LoafCoreConfig=$Config -o (Join-Path $root 'Build/Publish')
 }
 else
 {
@@ -81,6 +83,7 @@ if ($LASTEXITCODE) { throw 'Building the app failed.' }
 
 if ($Run)
 {
-	$exe = if ($Publish) { Join-Path $root 'Build/Publish/Loaf.exe' } else { Join-Path $root "App/bin/$dotnetConfig/net10.0/Loaf.exe" }
-	Start-Process $exe
+	$folder = if ($Publish) { 'Build/Publish' } else { "App/bin/$dotnetConfig/net10.0" }
+	$exe = if ($IsMacOS) { 'Loaf' } else { 'Loaf.exe' }
+	Start-Process (Join-Path $root "$folder/$exe")
 }

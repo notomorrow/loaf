@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Loaf.App"
+             Name="Loaf"
              RequestedThemeVariant="Dark">
 
   <Application.Resources>
@@ -87,7 +88,8 @@
 
       <FontFamily x:Key="LoafFont">fonts:Inter#Inter, $Default</FontFamily>
       <FontFamily x:Key="LoafMono">Cascadia Mono, Cascadia Code, Consolas, Menlo, monospace</FontFamily>
-      <FontFamily x:Key="LoafIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+      <!-- Windows has the first two. The last is Loaf's own, for the systems that have neither. -->
+      <FontFamily x:Key="LoafIcons">Segoe Fluent Icons, Segoe MDL2 Assets, avares://Loaf/Assets/Icons.ttf#Symbols</FontFamily>
       <CornerRadius x:Key="LoafRadius">4</CornerRadius>
       <CornerRadius x:Key="LoafCardRadius">6</CornerRadius>
     </ResourceDictionary>

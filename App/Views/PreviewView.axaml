@@ -36,7 +36,7 @@
         <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding OpenCommand}" IsEnabled="{Binding CanOpen}" ToolTip.Tip="Open in its app">
           <TextBlock Classes="icon" Text="&#xE8A7;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding RevealCommand}" IsVisible="{Binding CanReveal}" ToolTip.Tip="Show in Explorer">
+        <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding RevealCommand}" IsVisible="{Binding CanReveal}" ToolTip.Tip="{OnPlatform 'Show in Explorer', macOS='Show in Finder'}">
           <TextBlock Classes="icon" Text="&#xE838;" FontSize="13" />
         </Button>
         <Button Classes="ghost icon" Width="30" Height="30" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of this file">

@@ -7,7 +7,7 @@ shows the file you pick, and takes no room until you do. It is fast, it is warm 
 made outside it the moment they land, so a person or an agent running `crumb` in a terminal shows up live.
 
 ```
- Loaf (C#, Avalonia 11, .NET 10)                     loafcore.dll (C++23)               crumbd
+ Loaf (C#, Avalonia 11, .NET 10)                     loafcore (C++23)                   crumbd
  +----------------------------------+   C API,       +--------------------------+   TCP 2786
  | views, MVVM, GPU drawn by Skia   |   JSON in/out  | one worker per session,  | <-----------> server
  | file system watchers             | <------------> | Crumb.Client operations, |
@@ -15,27 +15,29 @@ made outside it the moment they land, so a person or an agent running `crumb` in
                                                      +--------------------------+
 ```
 
-- **`Core/`** builds `loafcore.dll` from Crumb's own sources, with Crumb's flags and vcpkg manifest. Every action calls
-  the same `Crumb.Client` operation the matching `crumb` command calls, and the activity log shows the lines that
-  command would print. Loaf never builds a wire message. The API is in [LoafCore.h](Core/Include/LoafCore.h).
+- **`Core/`** builds `loafcore.dll`, or `libloafcore.dylib` on a Mac, from Crumb's own sources, with Crumb's flags and
+  vcpkg manifest. Every action calls the same `Crumb.Client` operation the matching `crumb` command calls, and the
+  activity log shows the lines that command would print. Loaf never builds a wire message. The API is in
+  [LoafCore.h](Core/Include/LoafCore.h).
 - **`App/`** is the Avalonia app. It never blocks on the network: requests run on the worker of their session, one
   per server and one per workspace, and come back as events.
 - **`Diff/`** is the diff and the three-way merge, plain C# with no UI in it. `App/Compare/` has their windows.
 
 ## Build and run
 
-Needs Visual Studio 2026 with the C++ workload, CMake 3.30+, `VCPKG_ROOT` set, the .NET 10 SDK, and a Crumb checkout
-beside this folder (`../crumb`, or set `LOAF_CRUMB_ROOT`) whose Crumb.Client has `ListStreamFiles`, which the Depot
-tree is built on, `SyncOptions::bAllowMassDelete`, which a sync the person confirmed passes, the `MoveSource` and
-`MoveTarget` that status sets on files moved outside Crumb, which the Changes tab's Moved on disk group shows, and
+Needs Visual Studio 2026 with the C++ workload, or on a Mac macOS 26, Xcode 26, Ninja and PowerShell 7
+(`brew install ninja powershell`). Both need CMake 3.30+, `VCPKG_ROOT` set, the .NET 10 SDK, and a Crumb checkout beside
+this folder (`../crumb`, or set `LOAF_CRUMB_ROOT`) whose Crumb.Client has `ListStreamFiles`, which the Depot tree is
+built on, `SyncOptions::bAllowMassDelete`, which a sync the person confirmed passes, the `MoveSource` and `MoveTarget`
+that status sets on files moved outside Crumb, which the Changes tab's Moved on disk group shows, and
 `HaveList::HasFiles`, which tells the file watcher whether a change in an ignored folder matters.
 
 ```powershell
 ./build.ps1 -Run
 ```
 
-`-Config Debug|Development|Shipping` picks loafcore's build, `-Publish` makes a self-contained `Build/Publish/`, and
-`-Tools` also builds `crumb.exe` and `crumbd.exe` from the same sources.
+`-Config Debug|Development|Shipping` picks loafcore's build, `-Publish` makes `Build/Publish/`, which has .NET inside it
+and runs where none is installed, and `-Tools` also builds `crumb` and `crumbd` from the same sources.
 
 ### Tests
 
@@ -51,23 +53,30 @@ more of them. `Tests/Ui` runs the real windows offscreen, with keys and clicks, 
 
 ## Releases and updates
 
-[.github/workflows/build.yml](.github/workflows/build.yml) builds loafcore and the app on every push to `main` and
-every pull request, and keeps the installer on the run. Pushing a tag publishes a release:
+[.github/workflows/build.yml](.github/workflows/build.yml) builds and tests loafcore and the app on Windows and macOS on
+every push to `main` and every pull request, and keeps the installers on the run. Pushing a tag publishes a release once
+both are built:
 
 ```powershell
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The release has `Loaf-win-Setup.exe`, which installs Loaf for the current user (no administrator, no .NET needed),
-and the packages installed copies update from, including a small delta from the release before. An installed Loaf
-looks for a newer release a few seconds after it opens and every four hours, downloads it in the background, and
-offers **Restart for Loaf x.y.z** in the status bar. Left alone, the update is put in place the next time Loaf opens.
-The palette has **Check for updates**. A copy run from a build folder never updates itself.
+The release has an installer for each system, neither of which needs .NET installed, and the packages installed copies
+update from, including a small delta from the release before:
+
+- **Windows:** `Loaf-win-Setup.exe` installs Loaf for the current user, with no administrator.
+- **macOS 26 or later, Apple silicon:** `Loaf-osx-Setup.pkg` installs `Loaf.app` in Applications.
+  `Loaf-osx-Portable.zip` has the app alone, to put there by hand. macOS stops either the first time, since Apple
+  doesn't know who made it: open it once, then choose **Open Anyway** in System Settings, Privacy & Security.
+
+An installed Loaf looks for a newer release a few seconds after it opens and every four hours, downloads it in the
+background, and offers **Restart for Loaf x.y.z** in the status bar. Left alone, the update is put in place the next
+time Loaf opens. The palette has **Check for updates**. A copy run from a build folder never updates itself.
 
 [Scripts/Pack.ps1](Scripts/Pack.ps1) is what the workflow runs, with [Velopack](https://velopack.io) doing the packing:
-`./Scripts/Pack.ps1 -Version 0.2.0` makes the same files in `Build/Releases`. Its help shows how to try an update
-against a local folder instead of GitHub.
+`./Scripts/Pack.ps1 -Version 0.2.0` makes the same files in `Build/Releases`, for the system it runs on. Its help shows
+how to try an update against a local folder instead of GitHub.
 
 The workflow needs a few things set up once:
 
@@ -80,8 +89,9 @@ The workflow needs a few things set up once:
   [Loaf.csproj](App/Loaf.csproj), this repository. While it is private, GitHub only shows its releases to someone
   signed in, so an installed Loaf needs a token that can read it in `LOAF_UPDATE_TOKEN`. `LOAF_UPDATE_FEED` points one
   copy at another repository, a URL or a folder.
-- **Signing.** Releases aren't signed, so Windows SmartScreen warns on the first run of the setup. `vpk pack` takes
-  `--signParams` or `--azureTrustedSignFile` once there is a certificate.
+- **Signing.** Releases aren't signed, so Windows SmartScreen warns on the first run of the setup, and macOS stops the
+  first run as above. Once there are certificates, `vpk pack` takes `--signParams` or `--azureTrustedSignFile` on
+  Windows, and `--signAppIdentity`, `--signInstallIdentity` and `--notaryProfile` on a Mac.
 
 ## Try it
 
@@ -171,7 +181,7 @@ What the merge does by itself:
 
 ### From other programs
 
-An installed Loaf is `%LOCALAPPDATA%\Loaf\current\Loaf.exe`.
+An installed Loaf is `%LOCALAPPDATA%\Loaf\current\Loaf.exe`, or `/Applications/Loaf.app/Contents/MacOS/Loaf` on a Mac.
 
 ```
 Loaf diff <left> <right>                    compare two files; edits to the right one can be saved

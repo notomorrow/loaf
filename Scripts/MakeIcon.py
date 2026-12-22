@@ -1,5 +1,5 @@
-"""Draws App/Assets/Loaf.ico, the icon of Loaf.exe, its window and its installer, from the mark App/Views/LoafLogo.cs
-draws in the app. Change both together. Needs Pillow: python Scripts/MakeIcon.py"""
+"""Draws App/Assets/Loaf.ico, the icon of Loaf.exe, its window and its installer, and App/MacOS/Loaf.icns, Loaf.app's,
+from the mark App/Views/LoafLogo.cs draws in the app. Change them together. Needs Pillow: python Scripts/MakeIcon.py"""
 
 import pathlib
 import re
@@ -17,6 +17,7 @@ SCORE = (0xFF, 0xF3, 0xDC, 0xFF)
 SCORE_WIDTH = 1.8
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+MAC_SIZES = [16, 32, 64, 128, 256, 512, 1024]
 SUPERSAMPLE = 8
 
 
@@ -109,6 +110,12 @@ def main():
 	output.parent.mkdir(exist_ok=True)
 	images = [render(size) for size in SIZES]
 	images[-1].save(output, format="ICO", sizes=[(size, size) for size in SIZES], append_images=images[:-1])
+	print(f"Wrote {output}")
+
+	output = root / "App" / "MacOS" / "Loaf.icns"
+	output.parent.mkdir(exist_ok=True)
+	images = [render(size) for size in MAC_SIZES]
+	images[-1].save(output, format="ICNS", append_images=images[:-1])
 	print(f"Wrote {output}")
 
 

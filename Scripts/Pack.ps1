@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-Packs Loaf as a Velopack release: Setup.exe, the full package, a delta from the release before it when that one is in
-the output folder, and the feed files installed copies read to find updates.
+Packs Loaf as a Velopack release: the installer, a zip to run without one, the full package, a delta from the release
+before it when that one is in the output folder, and the feed files installed copies read to find updates.
 
 .DESCRIPTION
-Builds loafcore, publishes the app self-contained for win-x64 with the version given, and runs vpk pack. The release
-workflow runs this on each tag; run it here to try an install or an update without GitHub.
+Builds loafcore, publishes the app with .NET inside it and the version given, and runs vpk pack. It packs for the system
+it runs on: Setup.exe on Windows, Loaf.app and a .pkg that installs it on a Mac. The release workflow runs this on each
+tag; run it here to try an install or an update without GitHub.
 
 .EXAMPLE
 ./Scripts/Pack.ps1 -Version 0.2.0
@@ -18,14 +19,14 @@ param(
 	[Parameter(Mandatory)]
 	[string]$Version,
 	[string]$PackId = 'Loaf',
-	[string]$Output = (Join-Path $PSScriptRoot '..\Build\Releases'),
+	[string]$Output = (Join-Path $PSScriptRoot '../Build/Releases'),
 	# Where installed copies look for updates. Empty keeps LoafUpdateFeed from Loaf.csproj.
 	[string]$Feed = '',
 	[ValidateSet('Development', 'Shipping')]
 	[string]$Config = 'Shipping',
 	# Packs loafcore as it's already built, without the C++ build.
 	[switch]$SkipCore,
-	# No desktop or Start menu shortcuts, for trying an install out.
+	# No desktop or Start menu shortcuts, for trying an install out on Windows.
 	[switch]$NoShortcuts,
 	# A GitHub repository whose newest release is fetched first, so the pack has a delta from it. Uses GITHUB_TOKEN.
 	[string]$PreviousFrom = ''
@@ -47,35 +48,30 @@ if (-not $SkipCore)
 # A MSBuildSdksPath left behind by an uninstalled SDK stops dotnet from finding Microsoft.NET.Sdk.
 if ($env:MSBuildSdksPath -and -not (Test-Path $env:MSBuildSdksPath)) { Remove-Item Env:MSBuildSdksPath }
 
-$project = Join-Path $root 'App\Loaf.csproj'
-$publish = Join-Path $root 'Build\Publish'
+$project = Join-Path $root 'App/Loaf.csproj'
+$publish = Join-Path $root 'Build/Publish'
+$runtime = if ($IsMacOS) { if ((uname -m) -eq 'arm64') { 'osx-arm64' } else { 'osx-x64' } } else { 'win-x64' }
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 
 $properties = @("-p:LoafCoreConfig=$Config", "-p:Version=$Version")
 if ($Feed) { $properties += "-p:LoafUpdateFeed=$Feed" }
 
-dotnet publish $project -c Release -r win-x64 --self-contained @properties -o $publish
+dotnet publish $project -c Release -r $runtime @properties -o $publish
 if ($LASTEXITCODE) { throw 'Publishing the app failed.' }
 
-if (-not (Test-Path (Join-Path $publish 'loafcore.dll')))
+$core, $dotnet = if ($IsMacOS) { 'libloafcore.dylib', 'libcoreclr.dylib' } else { 'loafcore.dll', 'coreclr.dll' }
+
+if (-not (Test-Path (Join-Path $publish $core)))
 {
-	throw "loafcore.dll isn't in the published app. Build it with: ./build.ps1 -Config $Config -CoreOnly"
+	throw "$core isn't in the published app. Build it with: ./build.ps1 -Config $Config -CoreOnly"
 }
 
-# vpk writes the feed the app's Velopack package reads, so the two stay on one version.
-$velopack = ([xml](Get-Content $project)).Project.ItemGroup.PackageReference |
-	Where-Object Include -eq 'Velopack' | Select-Object -First 1 -ExpandProperty Version
-$tools = Join-Path $root 'Build\Tools'
-$vpk = Join-Path $tools 'vpk.exe'
-$installed = if (Test-Path $vpk) { (dotnet tool list --tool-path $tools | Select-String '^vpk\s+(\S+)').Matches.Groups[1].Value }
-
-if ($installed -ne $velopack)
+if (-not (Test-Path (Join-Path $publish $dotnet)))
 {
-	if ($installed) { dotnet tool uninstall vpk --tool-path $tools | Out-Null }
-	dotnet tool install vpk --version $velopack --tool-path $tools
-	if ($LASTEXITCODE) { throw "Installing vpk $velopack failed." }
+	throw "$dotnet isn't in the published app, so it would only run where .NET is installed."
 }
 
+$vpk = & (Join-Path $PSScriptRoot 'InstallVpk.ps1')
 New-Item -ItemType Directory -Force $Output | Out-Null
 
 if ($PreviousFrom)
@@ -92,14 +88,25 @@ $arguments = @(
 	'--packId', $PackId,
 	'--packVersion', $Version,
 	'--packDir', $publish,
-	'--runtime', 'win-x64',
-	'--mainExe', 'Loaf.exe',
+	'--runtime', $runtime,
 	'--packTitle', $PackId,
-	'--icon', (Join-Path $root 'App\Assets\Loaf.ico'),
 	'--packAuthors', 'notomorrow',
 	'--outputDir', $Output)
 
-if ($NoShortcuts) { $arguments += '--shortcuts', 'None' }
+if ($IsMacOS)
+{
+	$plist = Join-Path $root 'Build/Info.plist'
+	(Get-Content (Join-Path $root 'App/MacOS/Info.plist') -Raw).Replace('{Name}', $PackId).Replace('{Version}', ($Version -split '-')[0]) |
+		Set-Content $plist
+
+	# Signed with no certificate, as "-" says, which Apple's own processors need to run it at all.
+	$arguments += '--mainExe', 'Loaf', '--icon', (Join-Path $root 'App/MacOS/Loaf.icns'), '--plist', $plist, '--signAppIdentity=-'
+}
+else
+{
+	$arguments += '--mainExe', 'Loaf.exe', '--icon', (Join-Path $root 'App/Assets/Loaf.ico')
+	if ($NoShortcuts) { $arguments += '--shortcuts', 'None' }
+}
 
 & $vpk @arguments
 if ($LASTEXITCODE) { throw 'vpk pack failed.' }

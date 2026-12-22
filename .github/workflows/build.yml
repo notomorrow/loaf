@@ -1,7 +1,8 @@
 name: Build
 
-# Every push to main and every pull request builds loafcore and the app and packs an installer, kept on the run.
-# Pushing a tag such as v0.2.0 also publishes it as a GitHub release, which installed copies of Loaf update from.
+# Every push to main and every pull request builds loafcore and the app and packs an installer, for Windows and for macOS,
+# kept on the run. Pushing a tag such as v0.2.0 also publishes them as one GitHub release, which installed copies of Loaf
+# update from.
 on:
   push:
     branches: [main]
@@ -22,12 +23,21 @@ env:
 
 jobs:
   build:
-    name: Build and pack
-    # Windows Server 2025 with Visual Studio 2026: Crumb needs its MSVC.
-    runs-on: windows-2025
+    name: Build and pack (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows Server 2025 with Visual Studio 2026: Crumb needs its MSVC.
+          - system: Windows
+            runner: windows-2025
+          # Apple silicon. Crumb is built for macOS 26, so its tests need that too.
+          - system: macOS
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     defaults:
       run:
         shell: pwsh
@@ -66,11 +76,12 @@ jobs:
       # runs, so only the first run builds Crumb's dependencies.
       - name: Set up vcpkg
         run: |
-          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          # The macOS image only says where it is to login shells.
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT ?? '/usr/local/share/vcpkg'
           git config --global --add safe.directory ($vcpkg -replace '\\', '/')
           git -C $vcpkg fetch --quiet origin master
           git -C $vcpkg reset --quiet --hard FETCH_HEAD
-          & "$vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          & (Join-Path $vcpkg ($IsWindows ? 'bootstrap-vcpkg.bat' : 'bootstrap-vcpkg.sh')) -disableMetrics
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
           $archives = Join-Path $env:RUNNER_TEMP 'vcpkg-archives'
@@ -122,27 +133,97 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $pack.PreviousFrom = $env:REPOSITORY_URL }
           ./Loaf/Scripts/Pack.ps1 @pack
 
+      # What someone downloads, run where it can't find the runner's own .NET.
+      - name: Start the packed app
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'packed'
+          $zip = (Get-Item Loaf/Build/Releases/*-Portable.zip).FullName
+          $env:DOTNET_ROOT = Join-Path $env:RUNNER_TEMP 'no-dotnet'
+
+          if ($IsMacOS)
+          {
+            ditto -x -k $zip $folder
+            codesign --verify --deep --strict --verbose=2 "$folder/Loaf.app"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $exe = "$folder/Loaf.app/Contents/MacOS/Loaf"
+          }
+          else
+          {
+            Expand-Archive $zip $folder
+            $exe = "$folder/current/Loaf.exe"
+          }
+
+          # Through a pipe, which waits for a windowed program too.
+          $output = & $exe --help | Out-String
+          if ($LASTEXITCODE -or $output -notmatch 'Loaf as a diff and merge tool')
+          {
+            "::error::The packed Loaf doesn't start: exit code $LASTEXITCODE, $output"
+            exit 1
+          }
+
       - name: Keep the installer
         uses: actions/upload-artifact@v7
         with:
-          name: Loaf-${{ steps.version.outputs.version }}
+          name: Loaf-${{ steps.version.outputs.version }}-${{ matrix.system }}
           path: |
-            Loaf/Build/Releases/*-Setup.exe
+            Loaf/Build/Releases/*-Setup.*
             Loaf/Build/Releases/*-Portable.zip
           if-no-files-found: error
 
-      - name: Publish the release
+      - name: Hand the packages to the release
         if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}
+          path: Loaf/Build/Releases
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out Loaf
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Fetch the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: Build/Releases
+          merge-multiple: true
+
+      # A draft until both systems' packages are in it, so no one is offered half a release.
+      - name: Publish the release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          & Loaf/Build/Tools/vpk.exe upload github `
-            --repoUrl $env:REPOSITORY_URL `
-            --token $env:GITHUB_TOKEN `
-            --outputDir Loaf/Build/Releases `
-            --tag $env:GITHUB_REF_NAME `
-            --releaseName "Loaf ${{ steps.version.outputs.version }}" `
-            --publish `
-            --merge
+          $vpk = ./Scripts/InstallVpk.ps1
+          $upload = @(
+            'upload', 'github',
+            '--repoUrl', $env:REPOSITORY_URL,
+            '--token', $env:GITHUB_TOKEN,
+            '--outputDir', 'Build/Releases',
+            '--tag', $env:GITHUB_REF_NAME,
+            '--releaseName', "Loaf $($env:GITHUB_REF_NAME.TrimStart('v'))",
+            '--merge')
+
+          & $vpk @upload --channel win
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $vpk @upload --channel osx --publish
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

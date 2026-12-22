@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Loaf.app's Info.plist. Scripts/Pack.ps1 fills in {Name} and {Version}. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>{Name}</string>
+	<key>CFBundleDisplayName</key>
+	<string>{Name}</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.notomorrow.{Name}</string>
+	<key>CFBundleExecutable</key>
+	<string>Loaf</string>
+	<key>CFBundleIconFile</key>
+	<string>Loaf.icns</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>{Version}</string>
+	<key>CFBundleVersion</key>
+	<string>{Version}</string>
+	<!-- What Crumb and loafcore are built for: CMAKE_OSX_DEPLOYMENT_TARGET in Core/CMakePresets.json. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>

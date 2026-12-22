@@ -232,10 +232,20 @@ public sealed partial class MainWindow : Window, IUiHost
 
 	public void Reveal(string path)
 	{
-		var native = path.Replace('/', '\\');
-
 		try
 		{
+			if (OperatingSystem.IsMacOS())
+			{
+				if (File.Exists(path) || Directory.Exists(path))
+				{
+					Process.Start("open", File.Exists(path) ? ["-R", path] : [path]);
+				}
+
+				return;
+			}
+
+			var native = path.Replace('/', '\\');
+
 			if (File.Exists(native))
 			{
 				Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{native}\"") { UseShellExecute = true });

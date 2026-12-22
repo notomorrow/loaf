@@ -41,6 +41,10 @@ public static class Stage
 		{
 			// What is still queued would run once this test's application is gone, and break the fonts of the next one's.
 			Settle();
+
+			// A worker can queue more after that, such as a text's colours. If that throws without the fonts, the clean-up
+			// stops halfway, and the next test waits for this one's dispatcher.
+			Dispatcher.UIThread.UnhandledException += (_, e) => e.Handled = true;
 		}
 
 		return 0;

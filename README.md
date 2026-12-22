@@ -179,6 +179,9 @@ What the merge does by itself:
 | Alt Enter | Looks right, go to the next one |
 | Ctrl B | Show the base |
 
+On a Mac, Cmd does what Ctrl does in both windows, and a column is picked with Shift Ctrl and the arrows or a click, or
+with a Ctrl drag.
+
 ### From other programs
 
 An installed Loaf is `%LOCALAPPDATA%\Loaf\current\Loaf.exe`, or `/Applications/Loaf.app/Contents/MacOS/Loaf` on a Mac.

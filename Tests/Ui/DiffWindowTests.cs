@@ -57,8 +57,8 @@ public sealed class DiffWindowTests
 		window.Type("z");
 		Assert.Equal("one\ntwo changed\nthree\nxyfour\nadded\nfive\n", panel.RightText.Text);
 
-		window.Key(Key.Z, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(kRight, panel.RightText.Text);
 		Assert.Equal("one\ntwo\ntwo changed\nthree\nfour\nadded\nfive\n", editor.Document.Text);
 	});
@@ -82,7 +82,7 @@ public sealed class DiffWindowTests
 
 		// Undo goes to what it took back, and typing goes on there.
 		panel.UnifiedPane.Editor.TextArea.Caret.Offset = 0;
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
 		window.Type("z");
 		Assert.Equal("thrxzee\n", panel.RightText.Text);
 	});
@@ -152,14 +152,14 @@ public sealed class DiffWindowTests
 			Assert.Equal(2, panel.Diff.Edits.Count);
 			panel.PutBack(0);
 			Stage.Settle();
-			window.Key(Key.S, RawInputModifiers.Control);
+			window.Key(Key.S, Stage.Command);
 			Assert.Equal("one\r\ntwo\r\nthree\r\nfour\r\nadded\r\nfive\r\n", File.ReadAllText(path));
 
 			// Someone else writes it, so the next save asks.
 			File.WriteAllText(path, "theirs\r\n");
 			panel.PutBack(0);
 			Stage.Settle();
-			window.Key(Key.S, RawInputModifiers.Control);
+			window.Key(Key.S, Stage.Command);
 			Assert.Equal("theirs\r\n", File.ReadAllText(path));
 			window.Close();
 			Stage.Settle();
@@ -190,7 +190,7 @@ public sealed class DiffWindowTests
 		Assert.Equal(1, panel.CurrentBlock);
 		window.Key(Key.F8);
 		Assert.Equal(0, panel.CurrentBlock);
-		window.Key(Key.OemPipe, RawInputModifiers.Control);
+		window.Key(Key.OemPipe, Stage.Command);
 		Assert.True(panel.IsUnified);
 		window.Key(Key.F8, RawInputModifiers.Shift);
 		Assert.Equal(1, panel.CurrentBlock);

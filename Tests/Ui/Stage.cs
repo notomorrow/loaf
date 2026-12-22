@@ -16,6 +16,9 @@ public static class Stage
 {
 	private static readonly HeadlessUnitTestSession sSession = HeadlessUnitTestSession.StartNew(typeof(Stage));
 
+	/// <summary>What most shortcuts start with: Cmd on a Mac, Ctrl elsewhere.</summary>
+	public static readonly RawInputModifiers Command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+
 	public static AppBuilder BuildAvaloniaApp() =>
 		AppBuilder.Configure<App>()
 			.UseSkia()

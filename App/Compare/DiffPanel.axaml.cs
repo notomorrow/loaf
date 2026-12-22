@@ -598,13 +598,15 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 	/// <summary>Undo in the unified text is the right side's, which its text is drawn from.</summary>
 	private void OnUnifiedKey(object? sender, KeyEventArgs e)
 	{
-		if (e.Key is Key.Back or Key.Delete || (e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control))
+		var modifiers = e.Modifiers();
+
+		if (e.Key is Key.Back or Key.Delete || (e.Key == Key.V && modifiers == KeyModifiers.Control))
 		{
 			e.Handled |= !SkipRemovedLines();
 		}
 
-		var undo = e.Key == Key.Z && e.KeyModifiers == KeyModifiers.Control;
-		var redo = (e.Key == Key.Y && e.KeyModifiers == KeyModifiers.Control) || (e.Key == Key.Z && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
+		var undo = e.Key == Key.Z && modifiers == KeyModifiers.Control;
+		var redo = (e.Key == Key.Y && modifiers == KeyModifiers.Control) || (e.Key == Key.Z && modifiers == (KeyModifiers.Control | KeyModifiers.Shift));
 
 		if (undo && mRightText.UndoStack.CanUndo)
 		{
@@ -861,7 +863,7 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 
 	public bool HandleKey(KeyEventArgs e)
 	{
-		switch (e.Key, e.KeyModifiers)
+		switch (e.Key, e.Modifiers())
 		{
 			case (Key.F8 or Key.F7, KeyModifiers.None) or (Key.Down, KeyModifiers.Alt):
 				Go(1);

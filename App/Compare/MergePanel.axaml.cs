@@ -941,7 +941,7 @@ public sealed partial class MergePanel : UserControl, IComparePanel
 
 	public bool HandleKey(KeyEventArgs e)
 	{
-		switch (e.Key, e.KeyModifiers)
+		switch (e.Key, e.Modifiers())
 		{
 			case (Key.F8 or Key.F7, KeyModifiers.None):
 				Go(1);

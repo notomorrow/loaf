@@ -6,13 +6,14 @@ using Loaf.Compare;
 
 namespace Loaf.Ui.Tests;
 
-/// <summary>Editing several lines at once: Shift+Alt with the arrows or the mouse picks a column, and typing goes to every
-/// line of it.</summary>
+/// <summary>Editing several lines at once: Shift+Alt, or Shift+Ctrl on a Mac, with the arrows or the mouse picks a column,
+/// and typing goes to every line of it.</summary>
 public sealed class ColumnTests
 {
 	private const string kLeft = "aaaa\nbbbb\ncccc\ndddd\neeee\n";
 	private const string kRight = "aaaa\nbbbb\ncccc 2\ndddd\neeee\n";
-	private const RawInputModifiers kColumn = RawInputModifiers.Alt | RawInputModifiers.Shift;
+	private static readonly RawInputModifiers sDrag = OperatingSystem.IsMacOS() ? RawInputModifiers.Control : RawInputModifiers.Alt;
+	private static readonly RawInputModifiers sColumn = sDrag | RawInputModifiers.Shift;
 
 	private static (CompareWindow Window, DiffPanel Panel, CodePane Pane) Open(bool unified)
 	{
@@ -42,7 +43,7 @@ public sealed class ColumnTests
 	public Task ShiftAltAndArrowsTypeOnEveryLine(bool unified) => Stage.Run(() =>
 	{
 		var (window, panel, _) = Open(unified);
-		window.Key(Key.Down, kColumn);
+		window.Key(Key.Down, sColumn);
 		window.Type("x");
 		Assert.Equal("xaaaa\nxbbbb\ncccc 2\ndddd\neeee\n", panel.RightText.Text);
 		window.Type("y");
@@ -51,24 +52,24 @@ public sealed class ColumnTests
 		Assert.Equal("xaaaa\nxbbbb\ncccc 2\ndddd\neeee\n", panel.RightText.Text);
 		window.Key(Key.Delete);
 		Assert.Equal("xaaa\nxbbb\ncccc 2\ndddd\neeee\n", panel.RightText.Text);
-		window.Key(Key.Z, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(kRight, panel.RightText.Text);
 	});
 
 	[Theory]
-	[InlineData(false, RawInputModifiers.Alt)]
-	[InlineData(false, kColumn)]
-	[InlineData(true, RawInputModifiers.Alt)]
-	[InlineData(true, kColumn)]
-	public Task DraggingAColumnTypesOnEveryLine(bool unified, RawInputModifiers modifiers) => Stage.Run(() =>
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public Task DraggingAColumnTypesOnEveryLine(bool unified, bool shift) => Stage.Run(() =>
 	{
 		var (window, panel, pane) = Open(unified);
 		var last = pane.Document.LineCount - 2;
 		pane.Editor.TextArea.Caret.Position = new AvaloniaEdit.TextViewPosition(last, 2);
-		Drag(window, pane, (last - 1, 1), (last, 3), modifiers);
+		Drag(window, pane, (last - 1, 1), (last, 3), shift ? sColumn : sDrag);
 		window.Type("-");
 		Assert.Equal("aaaa\nbbbb\ncccc 2\nd-d\ne-e\n", panel.RightText.Text);
 		window.Type("+");
@@ -87,13 +88,13 @@ public sealed class ColumnTests
 		var area = (unified ? panel.UnifiedPane : panel.RightPane).Editor.TextArea;
 		area.Focus();
 		area.Caret.Offset = 1;
-		window.Key(Key.Down, kColumn);
+		window.Key(Key.Down, sColumn);
 		window.Type("a");
 		window.Type("b");
 		Assert.Equal("\tabone\n    abtwo\n\tthree\n", panel.RightText.Text);
 		window.Key(Key.Back);
 		Assert.Equal("\taone\n    atwo\n\tthree\n", panel.RightText.Text);
-		window.Key(Key.Down, kColumn);
+		window.Key(Key.Down, sColumn);
 		window.Type("c");
 		Assert.Equal("\tacone\n    actwo\n\ttchree\n", panel.RightText.Text);
 	});
@@ -105,7 +106,7 @@ public sealed class ColumnTests
 	public Task ShiftAltAndAClickPicksAColumnFromTheCaret(bool unified) => Stage.Run(() =>
 	{
 		var (window, panel, pane) = Open(unified);
-		Drag(window, pane, (1, 0), (1, 0), kColumn);
+		Drag(window, pane, (1, 0), (1, 0), sColumn);
 		window.Shot(unified ? "column-unified" : "column-split");
 		window.Type("// ");
 		Assert.Equal("// aaaa\n// bbbb\ncccc 2\ndddd\neeee\n", panel.RightText.Text);
@@ -178,7 +179,7 @@ public sealed class ColumnTests
 
 			for (var undo = 0; undo < 3; undo++)
 			{
-				window.Key(Key.Z, RawInputModifiers.Control);
+				window.Key(Key.Z, Stage.Command);
 			}
 
 			Assert.Equal(before, panel.RightText.Text);
@@ -195,7 +196,7 @@ public sealed class ColumnTests
 
 		for (var line = 0; line < 4; line++)
 		{
-			window.Key(Key.Down, kColumn);
+			window.Key(Key.Down, sColumn);
 		}
 
 		window.Type("x");
@@ -216,7 +217,7 @@ public sealed class ColumnTests
 		var before = editor.Document.Text.Split('\n');
 		editor.TextArea.Focus();
 		editor.TextArea.Caret.Offset = 0;
-		window.Key(Key.Down, kColumn);
+		window.Key(Key.Down, sColumn);
 		window.Type("x");
 		window.Type("y");
 		var after = editor.Document.Text.Split('\n');

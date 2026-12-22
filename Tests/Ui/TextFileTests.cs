@@ -74,9 +74,19 @@ public sealed class TextFileTests
 			var path = Path.Combine(folder.FullName, "a.txt");
 			File.WriteAllText(path, "kept\n");
 
-			using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+			// Another program reading the file stops a write on Windows only. Elsewhere, a folder that can't be written does.
+			if (OperatingSystem.IsWindows())
 			{
-				Assert.ThrowsAny<IOException>(() => TextFile.Write(path, "lost\n"u8.ToArray()));
+				using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+				{
+					Assert.ThrowsAny<IOException>(() => TextFile.Write(path, "lost\n"u8.ToArray()));
+				}
+			}
+			else
+			{
+				File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+				Assert.Throws<UnauthorizedAccessException>(() => TextFile.Write(path, "lost\n"u8.ToArray()));
+				File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 			}
 
 			Assert.Equal("kept\n", File.ReadAllText(path));

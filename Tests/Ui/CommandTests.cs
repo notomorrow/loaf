@@ -77,7 +77,7 @@ public sealed class CommandTests : IDisposable
 
 		(window, code) = await OpenAsync(line);
 		window.Key(Key.D2, RawInputModifiers.Alt);
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 
 		for (var tries = 0; code() is null && tries < 50; tries++)
 		{

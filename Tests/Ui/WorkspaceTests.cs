@@ -97,7 +97,7 @@ public sealed class WorkspaceTests(Sandbox sandbox)
 			await Stage.Colored();
 			merge.Shot("app-merge");
 			panel.Choose(panel.Current, Resolution.TheirsThenYours);
-			merge.Key(Avalonia.Input.Key.S, Avalonia.Input.RawInputModifiers.Control);
+			merge.Key(Avalonia.Input.Key.S, Stage.Command);
 			await Until(() => merge.Outcome != MergeOutcome.NotSaved || panel.NoticeText.Length > 0);
 			Assert.Equal("", panel.NoticeText);
 		};

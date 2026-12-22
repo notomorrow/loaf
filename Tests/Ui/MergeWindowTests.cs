@@ -69,11 +69,11 @@ public sealed class MergeWindowTests
 		Assert.Equal(0, panel.Merge.Unresolved);
 		window.Key(Key.D4, RawInputModifiers.Alt);
 		Assert.Contains("two other\ntwo mine\n", panel.ResultDocument.Text);
-		window.Key(Key.Z, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(before, panel.ResultDocument.Text);
 		Assert.Equal(1, panel.Merge.Unresolved);
-		window.Key(Key.Y, RawInputModifiers.Control);
+		window.Key(Key.Y, Stage.Command);
 		Assert.Contains("two other", panel.ResultDocument.Text);
 		Assert.Equal(0, panel.Merge.Unresolved);
 	});
@@ -92,8 +92,8 @@ public sealed class MergeWindowTests
 		panel.ResultPane.Editor.TextArea.Caret.Offset = panel.ResultDocument.Text.IndexOf("six", StringComparison.Ordinal);
 		window.Type("my ");
 		Assert.Contains(panel.ResultPane.Blocks, block => block.Tone == Tone.Edited && block.Start == 5 && block.Count == 1);
-		window.Key(Key.Z, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(1, panel.Merge.Unresolved);
 	});
 
@@ -120,18 +120,18 @@ public sealed class MergeWindowTests
 				window.Key(Key.Back);
 				break;
 			default:
-				window.Key(Key.A, RawInputModifiers.Control);
+				window.Key(Key.A, Stage.Command);
 				window.Key(Key.Delete);
 				Assert.Equal("", panel.ResultDocument.Text);
 				break;
 		}
 
 		Assert.NotEqual(before, panel.ResultDocument.Text);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(before, panel.ResultDocument.Text);
 		Assert.Equal(1, panel.Merge.Unresolved);
-		window.Key(Key.Y, RawInputModifiers.Control);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Y, Stage.Command);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(1, panel.Merge.Unresolved);
 		panel.Choose(panel.Merge.Chunks.ToList().FindIndex(chunk => chunk.Kind == ChunkKind.Conflict), Resolution.YoursThenTheirs);
 		Assert.Equal("one\ntwo mine\ntwo other\nthree\nfour theirs\nfive\nsix\nseven mine\n", panel.ResultDocument.Text);
@@ -225,7 +225,7 @@ public sealed class MergeWindowTests
 	{
 		var (window, panel) = Open(Request(yours: kYours.Replace("five", "five mine")));
 		var split = panel.ResultDocument.Text;
-		window.Key(Key.OemPipe, RawInputModifiers.Control);
+		window.Key(Key.OemPipe, Stage.Command);
 		Assert.True(panel.IsUnified);
 		Assert.False(panel.YoursPane.IsVisible);
 		Assert.StartsWith("one\n<<<<<<< yours\ntwo mine\n||||||| base\ntwo\n=======\ntwo other\n>>>>>>> theirs\nthree\n", panel.ResultDocument.Text);
@@ -238,13 +238,13 @@ public sealed class MergeWindowTests
 		window.Click(buttons.Single(button => (string?)button.Content == "Theirs"));
 		Assert.StartsWith("one\ntwo other\nthree\n", panel.ResultDocument.Text);
 		Assert.Empty(panel.Lenses.Items);
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
 		Assert.Equal(1, panel.Merge.Unresolved);
-		window.Key(Key.OemPipe, RawInputModifiers.Control);
+		window.Key(Key.OemPipe, Stage.Command);
 		Assert.Equal(split, panel.ResultDocument.Text);
 
 		// Undoing the switches goes back through them.
-		window.Key(Key.Z, RawInputModifiers.Control);
+		window.Key(Key.Z, Stage.Command);
 		Assert.True(panel.IsUnified);
 		Assert.False(panel.YoursPane.IsVisible);
 	});
@@ -258,13 +258,13 @@ public sealed class MergeWindowTests
 			saved = bytes;
 			return Task.FromResult<string?>(null);
 		}));
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 		Assert.Null(saved);
 		Assert.Contains("1 conflict still needs", panel.NoticeText);
 		Assert.Contains("<<<<<<< yours\ntwo mine\n", panel.TextWithMarkers());
 		window.Key(Key.D1, RawInputModifiers.Alt);
 		Assert.Equal("", panel.NoticeText);
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 		await Task.Yield();
 		Stage.Settle();
 		Assert.Equal("one\ntwo mine\nthree\nfour theirs\nfive\nsix\nseven mine\n", Encoding.UTF8.GetString(saved!));
@@ -277,7 +277,7 @@ public sealed class MergeWindowTests
 	{
 		var (window, panel) = Open(Request(_ => Task.FromResult<string?>("The file changed.")));
 		window.Key(Key.D1, RawInputModifiers.Alt);
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 		await Task.Yield();
 		Stage.Settle();
 		Assert.Equal("The file changed.", panel.NoticeText);
@@ -312,7 +312,7 @@ public sealed class MergeWindowTests
 			return Task.FromResult<string?>(null);
 		}) with { Yours = yours });
 		window.Key(Key.D3, RawInputModifiers.Alt);
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 		await Task.Yield();
 		Stage.Settle();
 		Assert.Equal([.. mark, .. Encoding.UTF8.GetBytes("one\r\ntwo mine\r\ntwo other\r\nthree\r\nfour theirs\r\nfive\r\nsix\r\nseven mine\r\n")], saved!);
@@ -332,7 +332,7 @@ public sealed class MergeWindowTests
 				saved = bytes;
 				return Task.FromResult<string?>(null);
 			}));
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 		await Task.Yield();
 		Stage.Settle();
 		Assert.Equal("x\na\ncaf\u00e9 \u65e5\n"u8.ToArray(), saved!);
@@ -347,7 +347,7 @@ public sealed class MergeWindowTests
 			saved = bytes;
 			return Task.FromResult<string?>(null);
 		}) with { MarkersNote = "Fix them later." });
-		window.Key(Key.S, RawInputModifiers.Control);
+		window.Key(Key.S, Stage.Command);
 		Assert.EndsWith("Fix them later.", panel.NoticeText);
 		window.Click(panel.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Save with conflict markers"));
 		await Task.Yield();

@@ -119,14 +119,13 @@ public sealed class CodePane : Panel
 		}
 	}
 
-	/// <summary>Shift+Alt and a click or a drag picks a column from the caret to the mouse, as in Visual Studio. The editor
-	/// only stretches one that is there already, so it starts here.</summary>
+	/// <summary>Shift+Alt, or Shift+Ctrl on a Mac, and a click or a drag picks a column from the caret to the mouse, as in
+	/// Visual Studio. The editor only stretches one that is there already, so it starts here.</summary>
 	private void StartColumn(PointerPressedEventArgs e)
 	{
-		const KeyModifiers keys = KeyModifiers.Alt | KeyModifiers.Shift;
 		var area = Editor.TextArea;
 
-		if (e.KeyModifiers == keys && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && Document is not null && area.Selection is not RectangleSelection)
+		if (e.KeyModifiers == Shortcuts.Column && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && Document is not null && area.Selection is not RectangleSelection)
 		{
 			area.Selection = new RectangleSelection(area, area.Selection.IsEmpty ? area.Caret.Position : area.Selection.StartPosition, area.Caret.Position);
 		}

@@ -29,6 +29,11 @@ public sealed class TreeRow
 	/// <summary>The change its newest revision is from, for the depot tree, or 0.</summary>
 	public ulong Change { get; init; }
 
+	/// <summary>True when showing a deleted file in the depot tree.</summary>
+	public bool IsDeleted { get; init; }
+
+	public double RowOpacity => IsDeleted ? 0.55 : 1.0;
+
 	/// <summary>The path its history is under: the one it was moved from until the move is submitted.</summary>
 	public string HistoryPath => File?.HistoryPath ?? Path;
 
@@ -57,6 +62,7 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	private readonly HashSet<string> mExpanded = new(StringComparer.OrdinalIgnoreCase) { "" };
 	private Folder mRoot = new("", "");
 	private List<FileRow> mAllFiles = [];
+	private Dictionary<string, (string Owner, bool LockedByOther)> mOthers = new(StringComparer.OrdinalIgnoreCase);
 
 	public WorkspaceViewModel Workspace { get; } = workspace;
 
@@ -97,6 +103,40 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		IsLoaded = true;
 		Rebuild();
 		RevealPending();
+		_ = RefreshTeamBadgesAsync();
+	}
+
+	/// <summary>Updates teammate opened/locked badges shown beside workspace files.</summary>
+	public void ApplyOpened(OpenedListDto opened)
+	{
+		var map = new Dictionary<string, (string Owner, bool LockedByOther)>(StringComparer.OrdinalIgnoreCase);
+		foreach (var group in (opened.Files ?? [])
+			.Where(r => !string.Equals(r.Workspace, Workspace.Name, StringComparison.OrdinalIgnoreCase))
+			.GroupBy(r => r.Path, StringComparer.OrdinalIgnoreCase))
+		{
+			var list = group.ToList();
+			var owner = list.Count == 1 ? list[0].User : $"{list[0].User} +{list.Count - 1}";
+			map[group.Key] = (owner, list.Any(r => r.Locked));
+		}
+
+		mOthers = map;
+		if (IsLoaded)
+		{
+			Rebuild();
+		}
+	}
+
+	private async Task RefreshTeamBadgesAsync()
+	{
+		try
+		{
+			var opened = await Workspace.Look<OpenedListDto>("depot", "ws.opened", new { all = true });
+			ApplyOpened(opened);
+		}
+		catch (CoreException)
+		{
+			// Offline or unavailable; leave existing badges as-is.
+		}
 	}
 
 	private static (Folder, List<FileRow>) Build(List<FileStatusDto> statuses)
@@ -238,17 +278,64 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		}
 	}
 
-	private static TreeRow MakeFileRow(FileRow file, int depth, bool showFolder) => new()
+	private TreeRow MakeFileRow(FileRow file, int depth, bool showFolder)
 	{
-		Name = showFolder ? file.Path : file.FileName,
-		Path = file.Path,
-		Depth = depth,
-		Kind = file.Kind,
-		Label = file.Label,
-		Detail = file.Detail,
-		IsLocked = file.IsLocked,
-		File = file,
-	};
+		mOthers.TryGetValue(file.Path, out var other);
+		return new TreeRow
+		{
+			Name = showFolder ? file.Path : file.FileName,
+			Path = file.Path,
+			Depth = depth,
+			Kind = file.Kind,
+			Label = file.Label,
+			Detail = file.Detail,
+			IsLocked = file.IsLocked || other.LockedByOther,
+			Owner = other.Owner ?? "",
+			File = file,
+		};
+	}
+
+	public void SetExpanded(TreeRow row, bool expand)
+	{
+		if (!row.IsFolder)
+		{
+			return;
+		}
+
+		var changed = expand ? mExpanded.Add(row.Path) : mExpanded.Remove(row.Path);
+		if (changed)
+		{
+			Rebuild();
+		}
+	}
+
+	public TreeRow? SelectParentOf(TreeRow row)
+	{
+		var slash = row.Path.LastIndexOf('/');
+		if (slash <= 0)
+		{
+			return null;
+		}
+
+		var parentPath = row.Path[..slash];
+		var parent = Rows.FirstOrDefault(r => r.IsFolder && string.Equals(r.Path, parentPath, StringComparison.OrdinalIgnoreCase));
+		if (parent is not null)
+		{
+			IsSelecting = true;
+			try
+			{
+				SelectedRows.Clear();
+				SelectedRows.Add(parent);
+			}
+			finally
+			{
+				IsSelecting = false;
+			}
+			Revealed?.Invoke(parent);
+		}
+
+		return parent;
+	}
 
 	[RelayCommand]
 	private void Toggle(TreeRow row)
@@ -297,7 +384,7 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		{
 			if (row.IsFolder)
 			{
-				paths.Add(row.Path + "/");
+				paths.Add(row.Path + "/...");
 			}
 			else if (row.File is { } file && (filter?.Invoke(file) ?? true))
 			{
@@ -316,7 +403,7 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		if (paths.Length > 0)
 		{
 			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out", paths), "Check out",
-				change => Workspace.RunFileOpAsync("ws.checkout", new { paths, change }, "check out"));
+				change => Workspace.CheckoutFilesAsync(paths, change));
 		}
 	}
 
@@ -327,12 +414,56 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 
 		if (paths.Length > 0)
 		{
-			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out and lock", paths), "Check out", async change =>
-			{
-				await Workspace.RunFileOpAsync("ws.checkout", new { paths, change }, "check out", refresh: false);
-				await Workspace.RunFileOpAsync("ws.lock", new { paths }, "lock");
-			});
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out and lock", paths), "Check out",
+				change => Workspace.CheckoutFilesAsync(paths, change, alsoLock: true));
 		}
+	}
+
+	[RelayCommand]
+	private void CheckoutAndSync()
+	{
+		var paths = SelectedPaths();
+
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Get latest & check out", paths), "Sync & check out",
+				change => Workspace.CheckoutFilesAsync(paths, change, syncFirst: true));
+		}
+	}
+
+	[RelayCommand]
+	private void Revert()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length == 0)
+		{
+			return;
+		}
+
+		var rows = SelectedRows.OfType<TreeRow>().ToList();
+		var hasAdds = rows.Any(r => r.IsFolder || r.File?.Kind == "add");
+		var hasEdits = rows.Any(r => r.IsFolder || r.File?.Kind is "edit" or "move" or "delete");
+
+		if (!Workspace.Main.Settings.Current.ConfirmRevert)
+		{
+			_ = Workspace.RunFileOpAsync("ws.revert", new { paths }, "revert");
+			return;
+		}
+
+		Workspace.Main.ShowDialog(new RevertDialogViewModel(Workspace.Main,
+			WorkspaceViewModel.NameFiles("Revert", paths),
+			$"Revert {WorkspaceViewModel.NameFiles("selection", paths)}? Local edits will be replaced with the have revision.",
+			hasAdds, hasEdits,
+			(keep, deleteAdded) => Workspace.RunFileOpAsync("ws.revert", new { paths, keep, deleteAdded }, "revert")));
+	}
+
+	[RelayCommand]
+	private Task RevertUnchanged()
+	{
+		var paths = SelectedPaths();
+		return paths.Length > 0
+			? Workspace.RunFileOpAsync("ws.revert", new { paths, unchanged = true }, "revert unchanged")
+			: Task.CompletedTask;
 	}
 
 	[RelayCommand]
@@ -343,6 +474,15 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 		if (paths.Length > 0)
 		{
 			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Add", paths), "Add", change => Workspace.AddToChangeAsync(paths, change));
+		}
+	}
+
+	[RelayCommand]
+	private void RenameMove()
+	{
+		if (SelectedRows.OfType<TreeRow>().FirstOrDefault() is { } row)
+		{
+			Workspace.Main.ShowDialog(new MoveDialogViewModel(Workspace.Main, Workspace, row.Path));
 		}
 	}
 
@@ -360,10 +500,96 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 	}
 
 	[RelayCommand]
+	private void ReconcileSelection()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length > 0)
+		{
+			var label = paths.Length == 1 ? paths[0] : $"{paths.Length} items";
+			Workspace.ShowReconcileDialog(paths, label);
+		}
+	}
+
+	[RelayCommand]
 	private Task Lock() => Workspace.RunFileOpAsync("ws.lock", new { paths = SelectedPaths() }, "lock");
 
 	[RelayCommand]
+	private Task Unlock() => Workspace.RunFileOpAsync("ws.unlock", new { paths = SelectedPaths() }, "unlock");
+
+	[RelayCommand]
+	private void ForceUnlock()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length == 0)
+		{
+			return;
+		}
+
+		Workspace.Main.ShowDialog(new ConfirmDialogViewModel(Workspace.Main,
+			"Break lock?",
+			$"Force-unlock {WorkspaceViewModel.NameFiles("selection", paths)}? This breaks locks held by other workspaces.",
+			"Break lock", danger: true,
+			() => Workspace.RunFileOpAsync("ws.unlock", new { paths, force = true }, "break lock")));
+	}
+
+	[RelayCommand]
 	private Task SyncSelection() => Workspace.RunSyncAsync(null, force: false, SelectedPaths());
+
+	[RelayCommand]
+	private void GetRevision()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length > 0)
+		{
+			Workspace.ShowSyncDialog(paths);
+		}
+	}
+
+	[RelayCommand]
+	private void RemoveFromWorkspace()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length == 0)
+		{
+			return;
+		}
+
+		Workspace.Main.ShowDialog(new ConfirmDialogViewModel(Workspace.Main,
+			"Remove from workspace?",
+			$"Remove {WorkspaceViewModel.NameFiles("selection", paths)} from disk (#none)? Depot history is untouched; Get latest brings them back.",
+			"Remove", danger: true,
+			() => Workspace.RunSyncAsync(null, force: false, paths, none: true)));
+	}
+
+	[RelayCommand]
+	private void Annotate()
+	{
+		if (SelectedRows.OfType<TreeRow>().FirstOrDefault(r => !r.IsFolder) is { } row)
+		{
+			Workspace.InspectAnnotate(row.HistoryPath);
+		}
+	}
+
+	[RelayCommand]
+	private void OpenExternal()
+	{
+		if (SelectedRows.OfType<TreeRow>().FirstOrDefault(r => !r.IsFolder) is { } row)
+		{
+			Workspace.Main.Host?.OpenExternal(System.IO.Path.Combine(Workspace.Root, row.Path.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+		}
+	}
+
+	[RelayCommand]
+	private void OpenTerminal()
+	{
+		var row = SelectedRows.OfType<TreeRow>().FirstOrDefault();
+		var target = row is null
+			? Workspace.Root
+			: row.IsFolder
+				? System.IO.Path.Combine(Workspace.Root, row.Path.Replace('/', System.IO.Path.DirectorySeparatorChar))
+				: System.IO.Path.GetDirectoryName(System.IO.Path.Combine(Workspace.Root, row.Path.Replace('/', System.IO.Path.DirectorySeparatorChar))) ?? Workspace.Root;
+		Workspace.Main.Host?.OpenTerminal(target);
+	}
 
 	[RelayCommand]
 	private void Reveal()
@@ -397,6 +623,28 @@ public sealed partial class FilesViewModel(WorkspaceViewModel workspace) : ViewM
 			await host.CopyAsync(string.Join(Environment.NewLine, SelectedRows.OfType<TreeRow>().Select(row => row.Path)));
 		}
 	}
+
+	[RelayCommand]
+	private async Task CopyDepotPath()
+	{
+		if (Workspace.Main.Host is { } host)
+		{
+			await host.CopyAsync(string.Join(Environment.NewLine, SelectedRows.OfType<TreeRow>().Select(row => $"{Workspace.Stream}/{row.Path}")));
+		}
+	}
+
+	[RelayCommand]
+	private async Task CopyLocalPath()
+	{
+		if (Workspace.Main.Host is { } host)
+		{
+			await host.CopyAsync(string.Join(Environment.NewLine,
+				SelectedRows.OfType<TreeRow>().Select(row => System.IO.Path.Combine(Workspace.Root, row.Path.Replace('/', System.IO.Path.DirectorySeparatorChar)))));
+		}
+	}
+
+	[RelayCommand]
+	private Task ExcludeFromView() => Workspace.ExcludeFromViewAsync(SelectedPaths());
 
 	private string? mPendingReveal;
 

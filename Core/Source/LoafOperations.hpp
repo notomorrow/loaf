@@ -10,6 +10,8 @@
 #include <Core/Types.hpp>
 #include <Crumb/Cli/CliOutput.hpp>
 #include <Crumb/Client/ClientResult.hpp>
+#include <Crumb/Client/Transfer.hpp>
+#include <Crumb/Common/Depot/DepotIds.hpp>
 #include <Crumb/Common/Protocol/ErrorCode.hpp>
 
 namespace CR::Loaf {
@@ -69,6 +71,7 @@ Span<const OperationEntry> GetAppOperations();
 Span<const OperationEntry> GetServerOperations();
 Span<const OperationEntry> GetWorkspaceOperations();
 Span<const OperationEntry> GetHistoryOperations();
+Span<const OperationEntry> GetShelfOperations();
 
 /// Returns the operation named name, or nullptr.
 const OperationEntry* FindOperation(StringView name);
@@ -81,5 +84,19 @@ JSONValue MakeFailedEvent(uint64 id, StringView op, String message, EErrorCode c
 
 /// The error an operation stops with when the front end cancelled it.
 RemoteError MakeCancelledError();
+
+/// The workspace of a workspace session's operation.
+Workspace& GetWorkspace(OperationContext& context);
+
+/// How a workspace session's operation moves chunks, as the workspace's config says.
+TransferOptions MakeTransfer(OperationContext& context);
+
+/// Reads the args' pending change, "default" or "p31", defaulting to the default change.
+ClientResult<PendingChangeId> ReadPendingChange(OperationContext& context, StringView name = "change");
+
+CR_FORCEINLINE Span<const String> AsSpan(const Array<String>& strings)
+{
+	return Span<const String>(strings.Data(), strings.Size());
+}
 
 } // namespace CR::Loaf

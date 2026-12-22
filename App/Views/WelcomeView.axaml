@@ -100,6 +100,11 @@
                               Opacity="{Binding IsValid, Converter={x:Static v:Converters.ValidOpacity}}"
                               Command="{Binding $parent[UserControl].((vm:WelcomeViewModel)DataContext).Main.SelectCommand}" CommandParameter="{Binding}"
                               ToolTip.Tip="{Binding Root}">
+                        <Button.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Remove from Loaf" Click="OnRemoveWorkspace" />
+                          </ContextMenu>
+                        </Button.ContextMenu>
                         <Grid RowDefinitions="Auto,*,Auto">
                           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                             <Border Width="30" Height="30" CornerRadius="9" Background="{DynamicResource LoafAccentSoft}">

@@ -6,6 +6,16 @@ using Loaf.Services;
 
 namespace Loaf.ViewModels;
 
+public sealed class StreamItem(StreamDto stream)
+{
+	public StreamDto Stream { get; } = stream;
+	public string Root => Stream.Root;
+	public string Parent => Stream.Parent;
+	public string Detail => Stream.Parent.Length > 0 ? $"from {Stream.Parent}@{Stream.CreatedChange}" : "root stream";
+	public bool CanClose => !Stream.Closed && !string.Equals(Stream.Name, "Main", StringComparison.OrdinalIgnoreCase);
+	public bool IsClosed => Stream.Closed;
+}
+
 public sealed class DepotItem(DepotDto depot)
 {
 	public string Name { get; } = depot.Name;
@@ -39,6 +49,9 @@ public sealed partial class ServerViewModel(MainViewModel main, ServerNode node)
 
 	[ObservableProperty]
 	public partial IReadOnlyList<DepotItem> Depots { get; set; } = [];
+
+	[ObservableProperty]
+	public partial IReadOnlyList<StreamItem> Streams { get; set; } = [];
 
 	[ObservableProperty]
 	public partial IReadOnlyList<ServerWorkspaceItem> Workspaces { get; set; } = [];
@@ -96,12 +109,12 @@ public sealed partial class ServerViewModel(MainViewModel main, ServerNode node)
 			Info = info;
 			Problem = "";
 			Version = $"Crumb {info.Version} · protocol {info.Protocol}";
-			LatestChange = info.LatestChange > 0 ? $"#{info.LatestChange}" : "none yet";
+			LatestChange = info.LatestChange > 0 ? $"@{info.LatestChange}" : "none yet";
 			Depots = (info.Depots ?? []).Select(depot => new DepotItem(depot)).ToList();
 			StreamCount = $"{Depots.Sum(depot => depot.Streams.Count)}";
 			Node.User = info.User;
 			Node.IsConnected = true;
-			await LoadWorkspacesAsync();
+			await Task.WhenAll(LoadWorkspacesAsync(), LoadStreamsAsync());
 			IsLoaded = true;
 		}
 		catch (CoreException exception)
@@ -149,6 +162,50 @@ public sealed partial class ServerViewModel(MainViewModel main, ServerNode node)
 		streams.Remove(stream);
 		streams.Insert(0, stream);
 		Main.ShowDialog(new NewWorkspaceDialogViewModel(Main, Address, streams));
+	}
+
+	private async Task LoadStreamsAsync()
+	{
+		try
+		{
+			var list = await Main.Core.Call<StreamListDto>(Session, "server.streams", new { includeClosed = false });
+			Streams = (list.Streams ?? []).Select(s => new StreamItem(s)).ToList();
+		}
+		catch (CoreException)
+		{
+			Streams = [];
+		}
+	}
+
+	[RelayCommand]
+	private void NewStream()
+	{
+		var streams = AllStreams().ToList();
+		if (streams.Count == 0)
+		{
+			Main.Toast("info", "Create a depot first", "A depot provides a Main stream to branch from.");
+			return;
+		}
+
+		Main.ShowDialog(new CreateStreamDialogViewModel(Main, Address, streams, RefreshAsync));
+	}
+
+	[RelayCommand]
+	private void CloseStream(StreamItem? item)
+	{
+		if (item is not { CanClose: true })
+		{
+			return;
+		}
+
+		Main.ShowDialog(new ConfirmDialogViewModel(Main, $"Close stream {item.Root}?",
+			"Closed streams no longer accept new submits. Existing history stays readable.",
+			"Close stream", danger: true, async () =>
+			{
+				await Main.Core.Call<JsonElement>(Session, "server.closeStream", new { root = item.Root });
+				Main.Toast("success", $"Closed stream {item.Root}");
+				await RefreshAsync();
+			}));
 	}
 
 	[RelayCommand]

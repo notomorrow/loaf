@@ -7,7 +7,8 @@ namespace Loaf.Compare;
 /// <summary>A file of a workspace that needs resolve, copied out of Crumb to be merged.</summary>
 /// <param name="Folder">Where the three versions are, as base, theirs and yours.</param>
 /// <param name="Path">The opened file's path in the stream.</param>
-public sealed record MergeCopy(string Folder, string Path, string LocalPath, ulong Base, ulong Theirs);
+/// <param name="Shelf">The shelf theirs is from, or empty when it is the revision Theirs.</param>
+public sealed record MergeCopy(string Folder, string Path, string LocalPath, ulong Base, ulong Theirs, string Shelf = "");
 
 /// <summary>
 /// The versions of a workspace's files to compare or merge, and the way a finished merge goes back to Crumb.
@@ -49,11 +50,15 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 
 	private string ToLocalPath(string path) => Path.GetFullPath(Path.Combine(root, path));
 
-	/// <summary>Reads revisions, each the one in effect at a change, or with 0 the one the workspace has. The ones that
-	/// weren't read before come from the server together.</summary>
-	private async Task<TextFile[]> ReadAsync(CancellationToken cancel, params (string Path, ulong Change)[] wanted)
+	/// <summary>A revision to read: the one in effect at a change, with 0 the one the workspace has, or the copy on a
+	/// shelf.</summary>
+	private readonly record struct Wanted(string Path, ulong Change, string? Shelf = null);
+
+	/// <summary>Reads revisions. The ones that weren't read before come from the server together. A shelf's copy is always
+	/// read, since shelving again replaces it.</summary>
+	private async Task<TextFile[]> ReadAsync(CancellationToken cancel, params Wanted[] wanted)
 	{
-		var files = Array.ConvertAll(wanted, one => one.Change > 0 ? RevisionCache.Find(root, one.Path, one.Change) : null);
+		var files = Array.ConvertAll(wanted, one => one.Change > 0 && one.Shelf is null ? RevisionCache.Find(root, one.Path, one.Change) : null);
 		var missing = Enumerable.Range(0, wanted.Length).Where(index => files[index] is null).ToArray();
 
 		if (missing.Length == 0)
@@ -67,7 +72,7 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 		try
 		{
 			var reply = await core.Call<RevisionsDto>(mReading, "ws.read",
-				new { revisions = missing.Select(index => new { path = wanted[index].Path, change = wanted[index].Change }), to }, cancel: cancel);
+				new { revisions = missing.Select(index => new { path = wanted[index].Path, change = wanted[index].Change, shelf = wanted[index].Shelf }), to }, cancel: cancel);
 			var revisions = reply.Revisions ?? [];
 			saved.AddRange(revisions.Select(revision => revision.Saved).Where(file => file.Length > 0));
 
@@ -75,7 +80,7 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 			{
 				foreach (var (index, revision) in missing.Zip(revisions))
 				{
-					var (path, change) = wanted[index];
+					var (path, change, shelf) = wanted[index];
 
 					if (revision.Gone)
 					{
@@ -83,7 +88,11 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 					}
 
 					files[index] = TextFile.FromBytes(path, revision.Bytes ?? File.ReadAllBytes(revision.Saved));
-					RevisionCache.Keep(root, path, change, files[index]!);
+
+					if (shelf is null)
+					{
+						RevisionCache.Keep(root, path, change, files[index]!);
+					}
 				}
 			}, CancellationToken.None);
 			return files!;
@@ -111,7 +120,7 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 		var local = ToLocalPath(opened is { MoveTarget.Length: > 0 } ? opened.MoveTarget : file.Path);
 		var from = opened is { MoveSource.Length: > 0 } ? opened.MoveSource : file.MoveSource.Length > 0 ? file.MoveSource : file.Path;
 		var is_new = opened is null ? file.Have is null && file.MoveSource.Length == 0 : opened.Base == 0;
-		var left = is_new ? Nothing(from) : (await ReadAsync(cancel, (from, opened?.Base ?? (from == file.Path ? file.Have?.Change ?? 0 : 0))))[0];
+		var left = is_new ? Nothing(from) : (await ReadAsync(cancel, new Wanted(from, opened?.Base ?? (from == file.Path ? file.Have?.Change ?? 0 : 0))))[0];
 		var exists = File.Exists(local);
 		var right = exists ? await Task.Run(() => TextFile.Read(local)) : Nothing(local);
 		var have = opened?.Base ?? file.Have?.Change ?? 0;
@@ -124,13 +133,15 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 			right.IsWritable && !right.IsBinary);
 	}
 
-	/// <summary>A file as a submitted change left it against how it was before.</summary>
+	/// <summary>A file as a submitted change left it against how it was before (following MoveSource for renames).</summary>
 	public async Task<DiffRequest> CompareRevisionAsync(FileRecordDto file, CancellationToken cancel = default)
 	{
-		var is_new = file.Action is "add" or "branch" or "moveadd" || file.Change <= 1;
+		var has_move_source = file.Action == "moveadd" && file.MoveSource.Length > 0 && file.Change > 1;
+		var is_new = (!has_move_source && file.Action is "add" or "branch" or "moveadd") || file.Change <= 1;
 		var is_gone = file.Action is "delete" or "movedelete";
-		var (old, now) = ((file.Path, file.Change - 1), (file.Path, file.Change));
-		(string, ulong)[] wanted = (is_new, is_gone) switch
+		var old_path = has_move_source ? file.MoveSource : file.Path;
+		var (old, now) = (new Wanted(old_path, file.Change - 1), new Wanted(file.Path, file.Change));
+		Wanted[] wanted = (is_new, is_gone) switch
 		{
 			(true, true) => [],
 			(true, false) => [now],
@@ -140,9 +151,81 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 		var read = wanted.Length == 0 ? [] : await ReadAsync(cancel, wanted);
 		return new DiffRequest(
 			file.Path,
-			is_new ? "Not there before" : $"{file.Path} before @{file.Change}",
-			is_new ? Nothing(file.Path) : read[0],
+			is_new ? "Not there before" : $"{old_path} before @{file.Change}",
+			is_new ? Nothing(old_path) : read[0],
 			is_gone ? $"Deleted in @{file.Change}" : $"{file.Path}@{file.Change}",
+			is_gone ? Nothing(file.Path) : read[^1],
+			false);
+	}
+
+	/// <summary>Compares any two submitted revisions (older on the left, newer on the right).</summary>
+	public async Task<DiffRequest> CompareTwoRevisionsAsync(string olderPath, ulong olderChange, string newerPath, ulong newerChange, CancellationToken cancel = default)
+	{
+		var read = await ReadAsync(cancel, new Wanted(olderPath, olderChange), new Wanted(newerPath, newerChange));
+		return new DiffRequest(
+			newerPath,
+			$"{olderPath}@{olderChange}",
+			read[0],
+			$"{newerPath}@{newerChange}",
+			read[1],
+			false);
+	}
+
+	/// <summary>Compares a submitted depot revision against the current local file in the workspace.</summary>
+	public async Task<DiffRequest> CompareRevisionWithWorkspaceAsync(FileRecordDto file, CancellationToken cancel = default)
+	{
+		var is_gone = file.Action is "delete" or "movedelete";
+		var left = is_gone ? Nothing(file.Path) : (await ReadAsync(cancel, new Wanted(file.Path, file.Change)))[0];
+		var local = ToLocalPath(file.Path);
+		var exists = File.Exists(local);
+		var right = exists ? await Task.Run(() => TextFile.Read(local)) : Nothing(local);
+		return new DiffRequest(
+			file.Path,
+			is_gone ? $"Deleted in @{file.Change}" : $"{file.Path}@{file.Change}",
+			left,
+			exists ? $"{file.Path} on this machine" : "Gone from this machine",
+			right,
+			right.IsWritable && !right.IsBinary);
+	}
+
+	/// <summary>Compares a shelved file against the current local file in the workspace.</summary>
+	public async Task<DiffRequest> CompareShelvedWithWorkspaceAsync(string shelf, ShelvedFileDto file, CancellationToken cancel = default)
+	{
+		var is_gone = file.Action is "delete" or "movedelete";
+		var left = is_gone ? Nothing(file.Path) : (await ReadAsync(cancel, new Wanted(file.Path, 0, shelf)))[0];
+		var local = ToLocalPath(file.Path);
+		var exists = File.Exists(local);
+		var right = exists ? await Task.Run(() => TextFile.Read(local)) : Nothing(local);
+		return new DiffRequest(
+			file.Path,
+			is_gone ? $"Deleted on shelf {shelf}" : $"{file.Path} on shelf {shelf}",
+			left,
+			exists ? $"{file.Path} on this machine" : "Gone from this machine",
+			right,
+			right.IsWritable && !right.IsBinary);
+	}
+
+	/// <summary>A file as it is on a shelf against the revision it was opened from.</summary>
+	/// <param name="from">That revision's change, a move's being its source's, or 0 for a new file.</param>
+	public async Task<DiffRequest> CompareShelvedAsync(string shelf, ShelvedFileDto file, ulong from, CancellationToken cancel = default)
+	{
+		var source = file.MoveSource.Length > 0 ? file.MoveSource : file.Path;
+		var is_new = file.Action == "add" || from == 0;
+		var is_gone = file.Action is "delete" or "movedelete";
+		var (old, now) = (new Wanted(source, from), new Wanted(file.Path, 0, shelf));
+		Wanted[] wanted = (is_new, is_gone) switch
+		{
+			(true, true) => [],
+			(true, false) => [now],
+			(false, true) => [old],
+			_ => [old, now],
+		};
+		var read = wanted.Length == 0 ? [] : await ReadAsync(cancel, wanted);
+		return new DiffRequest(
+			file.Path,
+			is_new ? "Not in the depot yet" : $"{source}@{from}",
+			is_new ? Nothing(source) : read[0],
+			is_gone ? $"Deleted on shelf {shelf}" : $"{file.Path} on shelf {shelf}",
 			is_gone ? Nothing(file.Path) : read[^1],
 			false);
 	}
@@ -183,7 +266,7 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 			return (null, file.Detail.Length > 0 ? file.Detail : $"Crumb couldn't hand {path} over to merge ({file.Outcome}).");
 		}
 
-		return (new MergeCopy(folder, file.Path, file.LocalPath.Length > 0 ? file.LocalPath : file.Path, file.Base, file.Theirs), "");
+		return (new MergeCopy(folder, file.Path, file.LocalPath.Length > 0 ? file.LocalPath : file.Path, file.Base, file.Theirs, file.Shelf), "");
 	}
 
 	/// <summary>The merge to show for a copy. Saving it resolves the file with Crumb.</summary>
@@ -198,7 +281,7 @@ public sealed class WorkspaceFiles(CrumbCore core, string root)
 			await Read("base"),
 			await Read("yours"),
 			await Read("theirs"),
-			new MergeLabels(copy.Base > 0 ? $"{name}@{copy.Base}" : "no common version", "your open file", $"{name}@{copy.Theirs}"),
+			new MergeLabels(copy.Base > 0 ? $"{name}@{copy.Base}" : "no common version", "your open file", copy.Shelf.Length > 0 ? $"{name} on shelf {copy.Shelf}" : $"{name}@{copy.Theirs}"),
 			bytes => HandInAsync(copy, bytes),
 			"Saved with markers, the file still counts as resolved in Crumb, so fix them before you submit.");
 	}

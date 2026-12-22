@@ -54,7 +54,14 @@ public sealed partial class DepotView : UserControl
 	{
 		if (mModel is not null && TreeClicks.PickedRow(e) is { } row)
 		{
-			mModel.Workspace.Pick(row, depot: true, clicked: true);
+			if (mModel.IsWorkspaceStream)
+			{
+				mModel.Workspace.Pick(row, depot: true, clicked: true);
+			}
+			else
+			{
+				mModel.Workspace.PreviewFile(row, depot: true, row.Size, streamOverride: mModel.SelectedStream);
+			}
 		}
 	}
 
@@ -64,16 +71,58 @@ public sealed partial class DepotView : UserControl
 	{
 		if (mbSettled && mModel is { IsSelecting: false } && sender is ListBox { SelectedItems.Count: 1, SelectedItem: TreeRow row })
 		{
-			mModel.Workspace.Pick(row, depot: true, clicked: false);
+			if (mModel.IsWorkspaceStream)
+			{
+				mModel.Workspace.Pick(row, depot: true, clicked: false);
+			}
+			else
+			{
+				mModel.Workspace.PreviewFile(row, depot: true, row.Size, streamOverride: mModel.SelectedStream);
+			}
 		}
 	}
 
-	/// <summary>Double-clicking a folder opens or closes it.</summary>
+	/// <summary>Double-clicking a folder opens or closes it; a file compares against workspace when preference is diff.</summary>
 	private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
 	{
-		if (mModel is not null && TreeClicks.PickedRow(e) is { IsFolder: true } row)
+		if (mModel is null || TreeClicks.PickedRow(e) is not { } row)
+		{
+			return;
+		}
+
+		if (row.IsFolder)
 		{
 			mModel.ToggleCommand.Execute(row);
+		}
+		else if (mModel.IsWorkspaceStream && mModel.Workspace.Main.Settings.Current.DefaultTreeDoubleClick == "diff")
+		{
+			mModel.CompareWithWorkspaceCommand.Execute(null);
+		}
+	}
+
+	private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+	{
+		if (mModel is null || sender is not ListBox { SelectedItem: TreeRow row })
+		{
+			return;
+		}
+
+		if (e.Key == Key.Right && row.IsFolder && !row.IsExpanded)
+		{
+			mModel.SetExpanded(row, expand: true);
+			e.Handled = true;
+		}
+		else if (e.Key == Key.Left)
+		{
+			if (row.IsFolder && row.IsExpanded)
+			{
+				mModel.SetExpanded(row, expand: false);
+				e.Handled = true;
+			}
+			else if (mModel.SelectParentOf(row) is not null)
+			{
+				e.Handled = true;
+			}
 		}
 	}
 }

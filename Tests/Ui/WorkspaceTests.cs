@@ -25,29 +25,6 @@ public sealed class WorkspaceTests(Sandbox sandbox)
 
 	private static async Task<bool> NeedsResolve(string path) => await StatusOf(path) is { NeedsResolve: true } or { Opened.NeedsResolve: true };
 
-	/// <summary>Loaf's window as the view models see it, with the compare windows it opens kept to look at.</summary>
-	private sealed class Host(MainWindow window) : IUiHost
-	{
-		public CompareWindow? Diff { get; private set; }
-
-		public Func<CompareWindow, Task>? OnMerge { get; set; }
-
-		public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
-		public Task CopyAsync(string text) => Task.CompletedTask;
-		public void Reveal(string path) { }
-		public void ApplyTheme(bool dark) => window.ApplyTheme(dark);
-		public void Quit() { }
-		public void ShowInspectorWindow(WorkspaceViewModel workspace) { }
-		public void ShowDiff(DiffRequest request) => Diff = Stage.Open(request);
-
-		public async Task<MergeOutcome> ShowMergeAsync(MergeRequest request)
-		{
-			var merge = Stage.Open(request);
-			await OnMerge!(merge);
-			return merge.Outcome;
-		}
-	}
-
 	private static async Task Until(Func<bool> done)
 	{
 		for (var tries = 0; !done() && tries < 150; tries++)
@@ -188,4 +165,41 @@ public sealed class WorkspaceTests(Sandbox sandbox)
 		Assert.False(revision.Editable);
 		Assert.Equal(Sandbox.Workspace("ada"), WorkspaceFiles.FindRoot(Path.Combine(Sandbox.Workspace("ada"), "Deep/Down/File.txt")));
 	}
+
+	[Fact]
+	public Task RememberedSubfolderDeduplicatesToItsWorkspaceRoot() => Stage.Run(async () =>
+	{
+		if (!sandbox.IsAvailable) return;
+		var ada = Sandbox.Workspace("ada");
+		var subfolder = $"{ada}/Source";
+		var missing = $"{ada}/NoSuchFolder";
+		var config_path = Path.Combine(Environment.GetEnvironmentVariable("CRUMB_CONFIG_FOLDER")!, "Loaf.json");
+		File.WriteAllText(config_path,
+			$$"""{ "workspaces": ["{{subfolder}}", "{{ada}}", "{{missing}}"], "theme": "dark", "lastSelection": "home" }""");
+
+		var main = new MainViewModel();
+		try
+		{
+			await main.InitializeAsync();
+
+			var valid = main.Servers.Where(server => server.Address != "Unavailable").SelectMany(server => server.Workspaces).ToList();
+			var only = Assert.Single(valid);
+			Assert.Equal(ada, only.Root);
+
+			var unavailable = Assert.Single(main.Servers, server => server.Address == "Unavailable");
+			var gone = Assert.Single(unavailable.Workspaces);
+			Assert.Equal(missing, gone.Root);
+			Assert.False(gone.IsValid);
+
+			Assert.Equal([ada, missing], main.Settings.Current.Workspaces);
+
+			main.RemoveWorkspace(gone);
+			Assert.DoesNotContain(main.Servers, server => server.Address == "Unavailable");
+			Assert.Equal([ada], main.Settings.Current.Workspaces);
+		}
+		finally
+		{
+			main.Close();
+		}
+	});
 }

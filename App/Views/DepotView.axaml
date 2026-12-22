@@ -6,8 +6,12 @@
              x:Class="Loaf.Views.DepotView"
              x:DataType="vm:DepotViewModel">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="6,6,6,2">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+    <ComboBox Margin="6,6,6,0" ItemsSource="{Binding Streams}" SelectedItem="{Binding SelectedStream}"
+              HorizontalAlignment="Stretch" IsVisible="{Binding Streams.Count, Converter={x:Static s:IsSetConverter.Instance}}"
+              ToolTip.Tip="Browse files in this stream" />
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="6,4,6,2">
       <TextBox Text="{Binding Filter}" Watermark="Filter the depot by path">
         <TextBox.InnerLeftContent>
           <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
@@ -16,17 +20,20 @@
       <ToggleButton Grid.Column="1" Classes="ghost icon" IsChecked="{Binding BehindOnly}" ToolTip.Tip="Only files this workspace is behind on or doesn't have">
         <TextBlock Classes="icon" Text="&#xE7C1;" FontSize="12" />
       </ToggleButton>
+      <ToggleButton Grid.Column="2" Classes="ghost icon" IsChecked="{Binding ShowDeleted}" ToolTip.Tip="Show deleted depot files">
+        <TextBlock Classes="icon" Text="&#xE74D;" FontSize="12" />
+      </ToggleButton>
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="4,0,4,2">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="4,0,4,2">
       <StackPanel Orientation="Horizontal">
-        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding GetLatestCommand}" ToolTip.Tip="Get latest of the selection, or of everything">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding GetLatestCommand}" IsEnabled="{Binding IsWorkspaceStream}" ToolTip.Tip="Get latest of the selection, or of everything">
           <TextBlock Classes="icon" Text="&#xE896;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding CheckoutCommand}" ToolTip.Tip="Check out">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding CheckoutCommand}" IsEnabled="{Binding IsWorkspaceStream}" ToolTip.Tip="Check out">
           <TextBlock Classes="icon" Text="&#xE70F;" FontSize="13" />
         </Button>
-        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding LockCommand}" ToolTip.Tip="Lock">
+        <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding LockCommand}" IsEnabled="{Binding IsWorkspaceStream}" ToolTip.Tip="Lock">
           <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13" />
         </Button>
         <Button Classes="ghost icon" Width="26" Height="26" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of the file or folder">
@@ -46,23 +53,36 @@
       </StackPanel>
     </Grid>
 
-    <v:BusyBar Grid.Row="2" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="6,0" />
+    <v:BusyBar Grid.Row="3" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="6,0" />
 
-    <ListBox Grid.Row="3" Name="Tree" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
-             SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" Padding="4,2">
+    <ListBox Grid.Row="4" Name="Tree" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
+             SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" KeyDown="OnTreeKeyDown" Padding="4,2">
       <ListBox.ContextMenu>
         <ContextMenu>
-          <MenuItem Header="Get latest" Command="{Binding GetLatestCommand}" />
-          <MenuItem Header="Check out" Command="{Binding CheckoutCommand}" />
-          <MenuItem Header="Lock" Command="{Binding LockCommand}" />
+          <MenuItem Header="Get latest" Command="{Binding GetLatestCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Get revision…" Command="{Binding GetRevisionCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Remove from workspace (#none)…" Command="{Binding RemoveFromWorkspaceCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Exclude from workspace view" Command="{Binding ExcludeFromViewCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
           <Separator />
+          <MenuItem Header="Check out" Command="{Binding CheckoutCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Check out and lock" Command="{Binding CheckoutAndLockCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Get latest &amp; check out" Command="{Binding CheckoutAndSyncCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Mark for delete…" Command="{Binding MarkForDeleteCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Revert…" Command="{Binding RevertCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Lock" Command="{Binding LockCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Unlock" Command="{Binding UnlockCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <MenuItem Header="Break lock (force unlock)…" Command="{Binding ForceUnlockCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
+          <Separator />
+          <MenuItem Header="Compare with workspace file" Command="{Binding CompareWithWorkspaceCommand}" IsEnabled="{Binding IsWorkspaceStream}" />
           <MenuItem Header="History" Command="{Binding ShowHistoryCommand}" />
+          <MenuItem Header="Annotate / Blame" Command="{Binding AnnotateCommand}" />
+          <MenuItem Header="Save revision as…" Command="{Binding SaveRevisionAsCommand}" />
           <MenuItem Header="Copy depot path" Command="{Binding CopyDepotPathCommand}" />
         </ContextMenu>
       </ListBox.ContextMenu>
       <ListBox.ItemTemplate>
         <DataTemplate DataType="vm:TreeRow">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="22" Margin="{Binding Indent}" ColumnSpacing="5" ToolTip.Tip="{Binding Detail}">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="22" Margin="{Binding Indent}" ColumnSpacing="5" Opacity="{Binding RowOpacity}" ToolTip.Tip="{Binding Detail}">
             <Panel Width="18">
               <Button Classes="ghost icon" Width="18" Height="18" IsVisible="{Binding IsFolder}"
                       Command="{Binding $parent[UserControl].((vm:DepotViewModel)DataContext).ToggleCommand}" CommandParameter="{Binding}">
@@ -88,7 +108,7 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
-    <StackPanel Grid.Row="3" Margin="18,24" Spacing="10" VerticalAlignment="Top" IsVisible="{Binding IsHiddenByServer}">
+    <StackPanel Grid.Row="4" Margin="18,24" Spacing="10" VerticalAlignment="Top" IsVisible="{Binding IsHiddenByServer}">
       <TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="20" />
       <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="The server lists no files to you" />
       <TextBlock Classes="muted" TextWrapping="Wrap" LineHeight="19"
@@ -97,6 +117,6 @@
                  Text="Until then, don't sync: a sync would delete the files you have. Loaf asks before it does." />
     </StackPanel>
 
-    <TextBlock Grid.Row="4" Classes="caption faint" Text="{Binding Summary}" Margin="8,3,8,4" TextTrimming="CharacterEllipsis" />
+    <TextBlock Grid.Row="5" Classes="caption faint" Text="{Binding Summary}" Margin="8,3,8,4" TextTrimming="CharacterEllipsis" />
   </Grid>
 </UserControl>

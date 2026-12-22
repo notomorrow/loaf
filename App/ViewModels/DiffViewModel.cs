@@ -76,6 +76,11 @@ public sealed partial class DiffViewModel : ViewModelBase
 			cancel => workspace.Versions.CompareRevisionAsync(file, cancel), "This change left the file's content as it was.");
 	}
 
+	/// <summary>A file on a shelf against the revision it was opened from.</summary>
+	public Task LoadShelvedAsync(WorkspaceViewModel workspace, ShelfFileItem file) =>
+		LoadAsync(file.FileName, $"{(file.Folder.Length > 0 ? file.Folder : "root")} · shelf {file.Shelf.Change}", file.Kind, file.Label,
+			cancel => workspace.Versions.CompareShelvedAsync(file.Shelf.Change, file.File, file.From, cancel), "The shelf's copy is the same as its base revision.");
+
 	private async Task LoadAsync(string title, string subtitle, string kind, string label, Func<CancellationToken, Task<DiffRequest>> read, string same)
 	{
 		var request = ++mRequest;

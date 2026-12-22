@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.ShelvesView"
+             x:DataType="vm:ShelvesViewModel">
+
+  <!-- The shelves and the one picked, which the view's code sets side by side or one above the other. -->
+  <Grid Name="Layout">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <StackPanel Margin="8,6,8,4" Spacing="4">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBlock Classes="h3" Text="Shelves" VerticalAlignment="Center" />
+          <ToggleButton Grid.Column="1" Classes="tool" Padding="8,2" Content="Mine only" IsChecked="{Binding MineOnly}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox Text="{Binding Filter}" Watermark="Filter by words, a person or p31">
+            <TextBox.InnerLeftContent>
+              <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}"
+                    IsEnabled="{Binding !MineOnly}" MinWidth="115" ToolTip.Tip="Filter shelves by owner" />
+        </Grid>
+      </StackPanel>
+      <v:BusyBar Grid.Row="1" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="8,0" />
+      <ListBox Name="List" Grid.Row="2" Classes="rows" ItemsSource="{Binding Shelves}" SelectedItem="{Binding Selected}">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Unshelve…" Command="{Binding UnshelveCommand}" />
+            <MenuItem Header="Submit shelf…" Command="{Binding SubmitCommand}" IsVisible="{Binding Selected.IsMine, FallbackValue=False}" />
+            <MenuItem Header="Delete shelf…" Command="{Binding DeleteCommand}" IsVisible="{Binding Selected.IsMine, FallbackValue=False}" />
+            <Separator />
+            <MenuItem Header="Copy shelf ID" Command="{Binding CopyNumberCommand}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:ShelfItem">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8" Height="24" Background="Transparent">
+              <TextBlock Classes="caption k-accent" FontWeight="SemiBold" Text="{Binding Change}" MinWidth="36" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" Background="{Binding Avatar}" ToolTip.Tip="{Binding User}">
+                <TextBlock Text="{Binding Initials}" FontSize="8" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock Grid.Column="2" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Classes="caption faint" Text="{Binding Count}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="4" Classes="caption faint" Text="{Binding User}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="5" Classes="caption faint" Text="{Binding When}" ToolTip.Tip="{Binding WhenFull}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Grid.Row="2" Classes="muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" TextAlignment="Center" Margin="16,24" VerticalAlignment="Top" />
+    </Grid>
+
+    <GridSplitter Name="Divider" Background="{DynamicResource LoafBorder}" />
+
+    <Panel Name="Detail">
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasDetail}">
+        <StackPanel Margin="12,8,12,6" Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="12" ClipToBounds="True">
+            <TextBlock Classes="h1 k-accent" Text="{Binding Selected.Change, FallbackValue=''}" />
+            <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Selected.Avatar, FallbackValue={x:Null}}" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Selected.Initials, FallbackValue=''}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock FontWeight="SemiBold" Text="{Binding Selected.User, FallbackValue=''}" />
+              <TextBlock Classes="caption faint" Text="{Binding Selected.Detail, FallbackValue=''}" />
+            </StackPanel>
+          </StackPanel>
+          <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button Name="UnshelveAll" Classes="subtle" Command="{Binding UnshelveCommand}" ToolTip.Tip="Open the shelf's files in your workspace, as they were shelved">
+              <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE896;" FontSize="12" /><TextBlock Text="Unshelve" /></StackPanel>
+            </Button>
+            <Button Name="SubmitShelf" Classes="subtle" Command="{Binding SubmitCommand}" IsVisible="{Binding Selected.IsMine, FallbackValue=False}" ToolTip.Tip="Submit the files as they are on the shelf, without unshelving them">
+              <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE898;" FontSize="12" /><TextBlock Text="Submit…" /></StackPanel>
+            </Button>
+            <Button Name="DeleteShelf" Classes="subtle" Command="{Binding DeleteCommand}" IsVisible="{Binding Selected.IsMine, FallbackValue=False}" ToolTip.Tip="Delete the shelf from the server">
+              <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE74D;" FontSize="12" /><TextBlock Text="Delete" /></StackPanel>
+            </Button>
+            <Button Classes="subtle" Command="{Binding CopyNumberCommand}" ToolTip.Tip="Copy the shelf's number">
+              <TextBlock Classes="icon" Text="&#xE8C8;" FontSize="12" />
+            </Button>
+          </WrapPanel>
+          <ScrollViewer MaxHeight="150">
+            <SelectableTextBlock Text="{Binding Selected.Description, FallbackValue=''}" TextWrapping="Wrap" LineHeight="20" />
+          </ScrollViewer>
+        </StackPanel>
+
+        <Border Grid.Row="1" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+          <ListBox Name="Files" Classes="rows" ItemsSource="{Binding DetailFiles}" SelectionMode="Multiple" SelectedItems="{Binding SelectedFiles}" SelectedItem="{Binding FocusedFile}"
+                   Tapped="OnFilesTapped" DoubleTapped="OnFilesDoubleTapped">
+            <ListBox.KeyBindings>
+              <KeyBinding Gesture="Ctrl+D" Command="{Binding CompareCommand}" />
+            </ListBox.KeyBindings>
+            <ListBox.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Compare with its base" Command="{Binding CompareCommand}" InputGesture="Ctrl+D" IsEnabled="{Binding HasFileSelection}" />
+                <MenuItem Header="Compare with workspace file" Command="{Binding CompareWithWorkspaceCommand}" IsEnabled="{Binding HasFileSelection}" />
+                <Separator />
+                <MenuItem Header="Unshelve these files…" Command="{Binding UnshelveFilesCommand}" IsEnabled="{Binding HasFileSelection}" />
+                <MenuItem Header="Delete from the shelf…" Command="{Binding DeleteFilesCommand}" IsEnabled="{Binding HasFileSelection}" IsVisible="{Binding Selected.IsMine, FallbackValue=False}" />
+                <Separator />
+                <MenuItem Header="History of this file" Command="{Binding ShowFileHistoryCommand}" IsEnabled="{Binding HasFileSelection}" />
+                <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" IsEnabled="{Binding HasFileSelection}" />
+              </ContextMenu>
+            </ListBox.ContextMenu>
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:ShelfFileItem">
+                <Grid ColumnDefinitions="68,*,Auto" Height="24">
+                  <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding FileName}" FontWeight="Medium" />
+                    <TextBlock Classes="caption faint" Text="{Binding Folder}" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding Detail}" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </Grid>
+
+      <StackPanel IsVisible="{Binding !HasDetail}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+        <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
+          <TextBlock Classes="icon muted" Text="&#xE8B7;" FontSize="22" />
+        </Border>
+        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Pick a shelf to see what is on it." />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

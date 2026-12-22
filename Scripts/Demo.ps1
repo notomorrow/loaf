@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 Builds a playground for Loaf and opens Loaf on it: a crumbd on loopback with a //Game depot, two people with some
-history between them, and work in progress (edits, a lock, an add, a hijacked file, a numbered change).
+history between them, and work in progress (edits, a lock, an add, a hijacked file, a numbered change, a shelf).
 
 .DESCRIPTION
 Everything lives under Build/Demo. The CLI and Loaf both use Build/Demo/Config through CRUMB_CONFIG_FOLDER, so the
@@ -155,6 +155,9 @@ if (-not (Test-Path (Join-Path $serverRoot 'Meta')))
 	Invoke-Crumb $bob 'bob' @('sync') | Out-Null
 	Invoke-Crumb $bob 'bob' @('checkout', 'Content/Maps/Cavern.map') | Out-Null
 	Invoke-Crumb $bob 'bob' @('checkout', 'Config/Game.cdf') | Out-Null
+	Invoke-Crumb $bob 'bob' @('checkout', 'Source/Game.cpp') | Out-Null
+	Write-Text "$bob/Source/Game.cpp" "#include `"Game.hpp`"`n`nint main(int argc, char** argv)`n{`n`tGame game;`n`tgame.Load(argc > 1 ? argv[1] : `"Cavern`");`n`tgame.Run();`n`treturn 0;`n}`n"
+	Invoke-Crumb $bob 'bob' @('shelve', 'Source/Game.cpp', '-Revert', '-Description', "Pick the map on the command line`n`nHave a look, ada?") | Out-Null
 
 	Invoke-Crumb $ada 'ada' @('checkout', 'Source/Player.hpp') | Out-Null
 	Write-Text "$ada/Source/Player.hpp" "#pragma once`n`n#include `"Math.hpp`"`n`nclass Player`n{`npublic:`n`tvoid Update(float dt);`n`tvoid Jump();`n`tvoid Dash(Vector2 direction);`n`nprivate:`n`tVector2 mPosition;`n`tVector2 mVelocity;`n`tbool mbGrounded = false;`n`tfloat mDashCooldown = 0.0f;`n};`n"

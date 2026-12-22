@@ -8,8 +8,10 @@
 #include <Crumb/Client/CreateWorkspace.hpp>
 #include <Crumb/Client/ManageWorkspaces.hpp>
 #include <Crumb/Client/ServerInfo.hpp>
+#include <Crumb/Client/Streams.hpp>
 #include <Crumb/Client/Workspace/Workspace.hpp>
 #include <Crumb/Client/Workspace/WorkspaceConfig.hpp>
+#include <Crumb/Common/Depot/DepotPath.hpp>
 
 namespace CR::Loaf {
 
@@ -61,7 +63,18 @@ ClientResult<JSONValue> ListServerWorkspaces(OperationContext& context)
 	{
 		JSONValue value = WorkspaceRecordToJson(record);
 		const String state_folder = JoinPath(record.Spec.Root.View(), Workspace::kStateFolderName);
-		value.AsObject().Set("local", JSONValue(FolderExists(state_folder.View())));
+		const String config_path = JoinPath(state_folder.View(), Workspace::kConfigFileName);
+		bool is_local = false;
+
+		if (FileExists(config_path.View()))
+		{
+			if (const Result<WorkspaceConfig> loaded = WorkspaceConfig::Load(config_path.View()); loaded)
+			{
+				is_local = FoldPathCase(loaded->Name.View()) == FoldPathCase(record.Spec.Name.View());
+			}
+		}
+
+		value.AsObject().Set("local", JSONValue(is_local));
 		workspaces.PushBack(std::move(value));
 	}
 
@@ -168,13 +181,99 @@ ClientResult<JSONValue> DeleteServerWorkspace(OperationContext& context)
 	return JSONValue(std::move(data));
 }
 
+JSONValue StreamRecordToJson(const StreamRecord& stream)
+{
+	JSONObject object;
+	object.Set("root", JSONValue(stream.Root.View()));
+	object.Set("depot", JSONValue(stream.DepotName.View()));
+	object.Set("name", JSONValue(stream.Name.View()));
+	object.Set("parent", JSONValue(stream.ParentRoot.View()));
+	object.Set("createdChange", JSONValue(static_cast<uint64>(stream.CreatedChange)));
+	object.Set("closed", JSONValue(stream.bClosed));
+
+	return JSONValue(std::move(object));
+}
+
+ClientResult<JSONValue> ListServerStreams(OperationContext& context)
+{
+	const String depot = context.Arg("depot").ToString();
+	const bool include_closed = context.Arg("includeClosed").ToBool(false);
+	CR_TRY_ASSIGN(
+		const Array<StreamRecord> records,
+		context.pSession->WithConnection<Array<StreamRecord>>([&](Connection& connection) {
+			return ListStreams(connection, depot.View(), include_closed);
+		}));
+
+	JSONArray streams;
+	streams.Reserve(records.Size());
+
+	for (const StreamRecord& record : records)
+	{
+		streams.PushBack(StreamRecordToJson(record));
+	}
+
+	JSONObject data;
+	data.Set("streams", JSONValue(std::move(streams)));
+
+	return JSONValue(std::move(data));
+}
+
+ClientResult<JSONValue> CreateServerStream(OperationContext& context)
+{
+	CreateStreamOptions options;
+	options.Root = context.Arg("root").ToString();
+	options.ParentRoot = context.Arg("parent").ToString();
+	const uint64 at_change = context.Arg("atChange").ToUInt64(0);
+	if (at_change > 0)
+	{
+		options.AtChange = ChangeId(at_change);
+	}
+	options.Description = context.Arg("description").ToString();
+
+	CR_TRY_ASSIGN(
+		const CreateStreamClientResult created,
+		context.pSession->WithConnection<CreateStreamClientResult>([&](Connection& connection) {
+			return CreateStream(connection, options);
+		}));
+	context.Lines.PushBack(Cli::OutputLine{
+		String("created"),
+		created.Stream.Root,
+		Format("branched {} file(s) from {} at @{}", created.FileCount, created.Stream.ParentRoot, static_cast<uint64>(created.Change))});
+
+	JSONObject data;
+	data.Set("stream", StreamRecordToJson(created.Stream));
+	data.Set("change", JSONValue(static_cast<uint64>(created.Change)));
+	data.Set("fileCount", JSONValue(created.FileCount));
+
+	return JSONValue(std::move(data));
+}
+
+ClientResult<JSONValue> CloseServerStream(OperationContext& context)
+{
+	const String root = context.Arg("root").ToString();
+	CR_TRY_ASSIGN(
+		const StreamRecord closed,
+		context.pSession->WithConnection<StreamRecord>([&](Connection& connection) {
+			return CloseStream(connection, root.View());
+		}));
+	context.Lines.PushBack(Cli::OutputLine{String("closed"), closed.Root, String("stream closed")});
+
+	JSONObject data;
+	data.Set("stream", StreamRecordToJson(closed));
+
+	return JSONValue(std::move(data));
+}
+
 constexpr OperationEntry kServerOperations[] = {
 	{"server.info", ESessionKind::Server, &GetInfo, true},
 	{"server.workspaces", ESessionKind::Server, &ListServerWorkspaces, true},
+	{"server.streams", ESessionKind::Server, &ListServerStreams, true},
 	{"server.createDepot", ESessionKind::Server, &CreateServerDepot},
 	{"server.createUser", ESessionKind::Server, &CreateServerUser},
 	{"server.createWorkspace", ESessionKind::Server, &CreateServerWorkspace},
 	{"server.deleteWorkspace", ESessionKind::Server, &DeleteServerWorkspace},
+	{"server.createStream", ESessionKind::Server, &CreateServerStream},
+	{"server.closeStream", ESessionKind::Server, &CloseServerStream},
 };
 
 } // namespace

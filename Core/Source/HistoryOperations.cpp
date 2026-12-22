@@ -9,6 +9,8 @@
 #include <Core/IO/File.hpp>
 #include <Core/Memory/ByteBuffer.hpp>
 #include <Crumb/Client/History.hpp>
+#include <Crumb/Client/PendingChanges.hpp>
+#include <Crumb/Client/Shelves.hpp>
 #include <Crumb/Client/Transfer.hpp>
 #include <Crumb/Client/Workspace/Workspace.hpp>
 #include <Crumb/Common/Content/ChunkCodec.hpp>
@@ -32,11 +34,6 @@ constexpr size_t kMaxRenames = 32;
 
 /// How many bytes a content's download goes on for before it looks whether it is still wanted.
 constexpr uint64 kCancelCheckBytes = 1 * kMiB;
-
-Workspace& GetWorkspace(OperationContext& context)
-{
-	return context.pSession->GetWorkspace();
-}
 
 /// Whether the workspace has the changes above its base change: the ones sync hasn't brought it to yet.
 /// - Base : the change sync last brought the whole view to; the workspace has every change up to it
@@ -83,6 +80,9 @@ ClientResult<JSONArray> ListStreamChanges(OperationContext& context, StringView 
 	request.Stream = workspace.GetConfig().Stream;
 	request.UpTo = up_to;
 	request.MaxChanges = max;
+	request.UserName = context.Arg("user").ToString();
+	request.WorkspaceName = context.Arg("workspace").ToString();
+	request.DescriptionFilter = context.Arg("filter").ToString();
 
 	if (!folder.IsEmpty())
 	{
@@ -257,8 +257,23 @@ ClientResult<JSONArray> ListFileChanges(OperationContext& context, StringView pa
 
 			if (source.IsEmpty() && revision.Action == EFileAction::MoveAdd && arrived)
 			{
-				CR_TRY_ASSIGN(source, FindMoveSource(context, name.View(), revision));
-				source_change = ChangeId(static_cast<uint64>(revision.Change) - 1);
+				if (!revision.SourcePath.IsEmpty())
+				{
+					if (const Result<DepotPath> parsed = DepotPath::Parse(revision.SourcePath.View()); parsed &&
+					    FoldPathCase(parsed->StreamRoot()) == FoldPathCase(stream.View()))
+					{
+						source = String(parsed->StreamPath());
+						source_change = revision.SourceChange != ChangeId(0)
+							? revision.SourceChange
+							: ChangeId(static_cast<uint64>(revision.Change) - 1);
+					}
+				}
+
+				if (source.IsEmpty())
+				{
+					CR_TRY_ASSIGN(source, FindMoveSource(context, name.View(), revision));
+					source_change = ChangeId(static_cast<uint64>(revision.Change) - 1);
+				}
 			}
 
 			entries.PushBack(Entry{name, std::move(revision)});
@@ -306,11 +321,20 @@ ClientResult<JSONArray> ListFileChanges(OperationContext& context, StringView pa
 		file.Type = revision.Type;
 		file.ContentId = revision.ContentId;
 		file.Size = revision.Size;
+		JSONValue file_json = FileRecordToJson(file);
+		if (!revision.SourcePath.IsEmpty())
+		{
+			if (const Result<DepotPath> parsed = DepotPath::Parse(revision.SourcePath.View()); parsed &&
+			    FoldPathCase(parsed->StreamRoot()) == FoldPathCase(stream.View()))
+			{
+				file_json.AsObject().Set("moveSource", JSONValue(parsed->StreamPath()));
+			}
+		}
 		JSONValue change = ChangeRecordToJson(header);
 		change.AsObject().Set(
 			"here",
 			JSONValue(removed || revision.Change <= (have.HasValue() ? have->Change : base)));
-		change.AsObject().Set("file", FileRecordToJson(file));
+		change.AsObject().Set("file", std::move(file_json));
 		changes.PushBack(std::move(change));
 	}
 
@@ -350,7 +374,36 @@ ClientResult<JSONValue> DescribeSubmittedChange(OperationContext& context)
 
 	for (const FileRecord& file : description.Files)
 	{
-		files.PushBack(FileRecordToJson(file));
+		JSONValue file_json = FileRecordToJson(file);
+		if (file.Action == EFileAction::MoveAdd && !description.Change.Stream.IsEmpty())
+		{
+			FileLogRequest log_request;
+			log_request.Stream = description.Change.Stream;
+			log_request.StreamPath = file.StreamPath;
+			log_request.UpTo = change;
+			log_request.MaxRevisions = 1;
+			String source_path;
+			(void)context.pSession->WithConnection<size_t>([&](Connection& connection) {
+				source_path.Clear();
+				return connection.RequestStream<FileLogResponse>(log_request, [&](FileLogResponse&& frame) -> Result<> {
+					if (source_path.IsEmpty() && !frame.Revisions.IsEmpty() && frame.Revisions[0].Change == change &&
+					    !frame.Revisions[0].SourcePath.IsEmpty())
+					{
+						if (const Result<DepotPath> parsed = DepotPath::Parse(frame.Revisions[0].SourcePath.View()); parsed &&
+						    FoldPathCase(parsed->StreamRoot()) == FoldPathCase(description.Change.Stream.View()))
+						{
+							source_path = String(parsed->StreamPath());
+						}
+					}
+					return {};
+				});
+			});
+			if (!source_path.IsEmpty())
+			{
+				file_json.AsObject().Set("moveSource", JSONValue(source_path.View()));
+			}
+		}
+		files.PushBack(std::move(file_json));
 	}
 
 	JSONObject data;
@@ -544,26 +597,78 @@ ClientResult<JSONArray> ReadContents(OperationContext& context, Connection& conn
 	return contents;
 }
 
+/// The copy of a file on a shelf, as a revision to read the content of.
+ClientResult<FileRecord> FindShelved(OperationContext& context, Connection& connection, PendingChangeId shelf, const String& path)
+{
+	CR_TRY_ASSIGN(const ShelfDescription described, DescribeShelf(connection, shelf, Span<const String>(&path, 1)));
+	const String folded = FoldPathCase(path.View());
+
+	if (FoldPathCase(described.Shelf.Stream.View()) == FoldPathCase(GetWorkspace(context).GetConfig().Stream.View()))
+	{
+		for (const ShelvedFileRecord& shelved : described.Files)
+		{
+			if (FoldPathCase(shelved.StreamPath.View()) == folded)
+			{
+				FileRecord file;
+				file.StreamPath = shelved.StreamPath;
+				file.Change = shelved.BaseChange;
+				file.Action = shelved.Action;
+				file.Type = shelved.Type;
+				file.ContentId = shelved.ContentId;
+				file.Size = shelved.Size;
+
+				return file;
+			}
+		}
+	}
+
+	return RemoteError(EErrorCode::NotFound, Format("{} is not on shelf {}", path, shelf));
+}
+
 /// Revisions of files, each of "revisions" naming a "path" and a "change", the revision in effect there; without a
-/// change it is the one the workspace has, or with "head" the stream's newest. They come in that order, in as few trips
-/// to the server as Crumb allows.
+/// change it is the one the workspace has, or with "head" the stream's newest, or with "shelf" the copy on that shelf.
+/// They come in that order, in as few trips to the server as Crumb allows.
 ClientResult<JSONValue> ReadFileRevisions(OperationContext& context)
 {
+	struct ShelvedQuery
+	{
+		size_t Index = 0;
+		PendingChangeId Shelf = kDefaultPendingChange;
+		String Path;
+	};
+
 	Workspace& workspace = GetWorkspace(context);
 	const JSONValue& revisions = context.Arg("revisions");
 	const String to = context.Arg("to").ToString();
+	const String stream_override = context.Arg("stream").ToString();
 	ResolveRevisionsRequest request;
-	request.Stream = workspace.GetConfig().Stream;
+	request.Stream = stream_override.IsEmpty() ? workspace.GetConfig().Stream : stream_override;
+	Array<size_t> places;
+	Array<ShelvedQuery> shelved;
 
 	if (!revisions.IsArray() || revisions.AsArray().IsEmpty())
 	{
 		return RemoteError(Error(String("Name the revisions to read")));
 	}
 
-	for (const JSONValue& revision : revisions.AsArray())
+	const size_t count = revisions.AsArray().Size();
+
+	for (size_t index = 0; index < count; ++index)
 	{
+		const JSONValue& revision = revisions.AsArray()[index];
+		CR_TRY_ASSIGN(String path, workspace.ResolveStreamPath(revision["path"].ToString().View(), StringView()));
+
+		if (const String shelf = revision["shelf"].ToString(); !shelf.IsEmpty())
+		{
+			CR_TRY_ASSIGN(const PendingChangeId change, ParsePendingChangeId(shelf.View()));
+			shelved.PushBack(ShelvedQuery{index, change, std::move(path)});
+
+			continue;
+		}
+
+		places.PushBack(index);
 		RevisionQuery& query = request.Queries.EmplaceBack();
-		CR_TRY_ASSIGN(query.StreamPath, workspace.ResolveStreamPath(revision["path"].ToString().View(), StringView()));
+		query.StreamPath = std::move(path);
 		const uint64 change = revision["change"].ToUInt64(0);
 
 		if (change > 0)
@@ -586,13 +691,24 @@ ClientResult<JSONValue> ReadFileRevisions(OperationContext& context)
 	CR_TRY_ASSIGN(
 		JSONArray contents,
 		context.pSession->WithConnection<JSONArray>([&](Connection& connection) -> ClientResult<JSONArray> {
-			CR_TRY_ASSIGN(const ResolveRevisionsResponse resolved, connection.Request<ResolveRevisionsResponse>(request));
+			Array<FileRecord> files(count);
 
-			return ReadContents(
-				context,
-				connection,
-				Span<const FileRecord>(resolved.Files.Data(), resolved.Files.Size()),
-				to.View());
+			if (!places.IsEmpty())
+			{
+				CR_TRY_ASSIGN(const ResolveRevisionsResponse resolved, connection.Request<ResolveRevisionsResponse>(request));
+
+				for (size_t index = 0; index < places.Size() && index < resolved.Files.Size(); ++index)
+				{
+					files[places[index]] = resolved.Files[index];
+				}
+			}
+
+			for (const ShelvedQuery& query : shelved)
+			{
+				CR_TRY_ASSIGN(files[query.Index], FindShelved(context, connection, query.Shelf, query.Path));
+			}
+
+			return ReadContents(context, connection, Span<const FileRecord>(files.Data(), files.Size()), to.View());
 		}));
 
 	JSONObject data;

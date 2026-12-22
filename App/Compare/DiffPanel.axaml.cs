@@ -274,12 +274,13 @@ public sealed partial class DiffPanel : UserControl, IComparePanel
 	}
 
 	/// <summary>Shows a new right side of the same file in place, with the scroll position and the current change kept.</summary>
-	/// <returns>False when it is another file or has another left side, which take a new panel.</returns>
+	/// <returns>False when it is another file, comes from somewhere else or has another left side, which take a new panel.</returns>
 	public bool TryUpdate(DiffRequest request)
 	{
 		request = Align(request);
 
-		if (request.Name != mRequest.Name || request.LeftLabel != mRequest.LeftLabel || Message.IsVisible || request.Right.IsBinary
+		if (request.Name != mRequest.Name || request.LeftLabel != mRequest.LeftLabel || request.RightLabel != mRequest.RightLabel
+			|| Message.IsVisible || request.Right.IsBinary
 			|| request.Left.Text != mRequest.Left.Text)
 		{
 			return false;

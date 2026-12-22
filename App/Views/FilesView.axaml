@@ -55,20 +55,41 @@
     <v:BusyBar Grid.Row="2" Height="2" MinWidth="0" IsVisible="{Binding Workspace.IsLoading}" Margin="6,0" />
 
     <ListBox Grid.Row="3" Name="Tree" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
-             SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" Padding="4,2">
+             SelectedItems="{Binding SelectedRows}" DoubleTapped="OnTreeDoubleTapped" Tapped="OnTreeTapped" SelectionChanged="OnTreeSelectionChanged" KeyDown="OnTreeKeyDown" Padding="4,2">
+      <ListBox.KeyBindings>
+        <KeyBinding Gesture="F2" Command="{Binding RenameMoveCommand}" />
+      </ListBox.KeyBindings>
       <ListBox.ContextMenu>
         <ContextMenu>
           <MenuItem Header="Check out" Command="{Binding CheckoutCommand}" />
           <MenuItem Header="Check out and lock" Command="{Binding CheckoutAndLockCommand}" />
-          <MenuItem Header="Lock" Command="{Binding LockCommand}" />
+          <MenuItem Header="Get latest &amp; check out" Command="{Binding CheckoutAndSyncCommand}" />
           <MenuItem Header="Add" Command="{Binding AddCommand}" />
+          <MenuItem Header="Rename / Move…" InputGesture="F2" Command="{Binding RenameMoveCommand}" />
           <MenuItem Header="Delete…" Command="{Binding DeleteCommand}" />
-          <MenuItem Header="Get latest" Command="{Binding SyncSelectionCommand}" />
+          <MenuItem Header="Reconcile this selection…" Command="{Binding ReconcileSelectionCommand}" />
           <Separator />
-          <MenuItem Header="Compare with the depot" Command="{Binding CompareCommand}" />
+          <MenuItem Header="Revert…" Command="{Binding RevertCommand}" />
+          <MenuItem Header="Revert unchanged" Command="{Binding RevertUnchangedCommand}" />
+          <MenuItem Header="Lock" Command="{Binding LockCommand}" />
+          <MenuItem Header="Unlock" Command="{Binding UnlockCommand}" />
+          <MenuItem Header="Break lock (force unlock)…" Command="{Binding ForceUnlockCommand}" />
+          <Separator />
+          <MenuItem Header="Get latest" Command="{Binding SyncSelectionCommand}" />
+          <MenuItem Header="Get revision…" Command="{Binding GetRevisionCommand}" />
+          <MenuItem Header="Remove from workspace (#none)…" Command="{Binding RemoveFromWorkspaceCommand}" />
+          <MenuItem Header="Exclude from workspace view" Command="{Binding ExcludeFromViewCommand}" />
+          <Separator />
+          <MenuItem Header="Compare with depot" Command="{Binding CompareCommand}" />
           <MenuItem Header="History" Command="{Binding ShowHistoryCommand}" />
+          <MenuItem Header="Annotate / Blame" Command="{Binding AnnotateCommand}" />
+          <Separator />
+          <MenuItem Header="Open in editor / default app" Command="{Binding OpenExternalCommand}" />
           <MenuItem Header="{OnPlatform 'Show in Explorer', macOS='Show in Finder'}" Command="{Binding RevealCommand}" />
+          <MenuItem Header="Open terminal here" Command="{Binding OpenTerminalCommand}" />
           <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" />
+          <MenuItem Header="Copy depot path" Command="{Binding CopyDepotPathCommand}" />
+          <MenuItem Header="Copy local path" Command="{Binding CopyLocalPathCommand}" />
         </ContextMenu>
       </ListBox.ContextMenu>
       <ListBox.ItemTemplate>
@@ -85,7 +106,15 @@
               <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
               <TextBlock Classes="icon k-lock" Text="&#xE72E;" FontSize="10" IsVisible="{Binding IsLocked}" />
             </StackPanel>
-            <v:StatePill Grid.Column="3" s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" IsVisible="{Binding HasLabel}" ToolTip.Tip="{Binding Detail}" Margin="0,0,4,0" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" Margin="0,0,4,0">
+              <Border Classes="chip" Padding="6,0" IsVisible="{Binding HasOwner}" ToolTip.Tip="Opened in another workspace">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Classes="icon k-move" Text="&#xE77B;" FontSize="9" VerticalAlignment="Center" />
+                  <TextBlock Classes="caption muted" Text="{Binding Owner}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+              <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" IsVisible="{Binding HasLabel}" ToolTip.Tip="{Binding Detail}" />
+            </StackPanel>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

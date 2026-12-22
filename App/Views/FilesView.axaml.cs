@@ -68,12 +68,55 @@ public sealed partial class FilesView : UserControl
 		}
 	}
 
-	/// <summary>Double-clicking a folder opens or closes it.</summary>
+	/// <summary>Double-clicking a folder opens or closes it; a file follows the DefaultTreeDoubleClick preference.</summary>
 	private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
 	{
-		if (mModel is not null && TreeClicks.PickedRow(e) is { IsFolder: true } row)
+		if (mModel is null || TreeClicks.PickedRow(e) is not { } row)
+		{
+			return;
+		}
+
+		if (row.IsFolder)
 		{
 			mModel.ToggleCommand.Execute(row);
+			return;
+		}
+
+		switch (mModel.Workspace.Main.Settings.Current.DefaultTreeDoubleClick)
+		{
+			case "open":
+				mModel.OpenExternalCommand.Execute(null);
+				break;
+			case "diff":
+				mModel.CompareCommand.Execute(null);
+				break;
+		}
+	}
+
+	/// <summary>Standard tree navigation: Right expands a folder, Left collapses an expanded folder or jumps to its parent.</summary>
+	private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+	{
+		if (mModel is null || sender is not ListBox { SelectedItem: TreeRow row })
+		{
+			return;
+		}
+
+		if (e.Key == Key.Right && row.IsFolder && !row.IsExpanded)
+		{
+			mModel.SetExpanded(row, expand: true);
+			e.Handled = true;
+		}
+		else if (e.Key == Key.Left)
+		{
+			if (row.IsFolder && row.IsExpanded)
+			{
+				mModel.SetExpanded(row, expand: false);
+				e.Handled = true;
+			}
+			else if (mModel.SelectParentOf(row) is not null)
+			{
+				e.Handled = true;
+			}
 		}
 	}
 }

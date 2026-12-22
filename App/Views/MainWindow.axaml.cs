@@ -197,6 +197,14 @@ public sealed partial class MainWindow : Window, IUiHost
 		}
 	}
 
+	private async void OnCopyLogLine(object? sender, RoutedEventArgs e)
+	{
+		if (sender is Control { DataContext: LogLineViewModel line } && Model?.Host is { } host)
+		{
+			await host.CopyAsync($"{line.Time}\t{line.State}\t{line.Path}\t{line.Detail}".TrimEnd());
+		}
+	}
+
 #pragma warning disable CS0618 // DataTransfer replaces Data in Avalonia 12; 11.3 still routes drops through Data.
 	private void OnDragOver(object? sender, DragEventArgs e)
 	{
@@ -219,6 +227,32 @@ public sealed partial class MainWindow : Window, IUiHost
 	{
 		var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
 		return folders.FirstOrDefault()?.TryGetLocalPath();
+	}
+
+	public async Task<string?> PickSaveFileAsync(string title, string suggestedName)
+	{
+		var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+		{
+			Title = title,
+			SuggestedFileName = suggestedName,
+		});
+		return file?.TryGetLocalPath();
+	}
+
+	public void OpenExternal(string path)
+	{
+		if (!Services.ExternalTools.LaunchEditor(Model?.Settings.Current.ExternalEditor ?? "", path, out var error) && error.Length > 0)
+		{
+			Model?.Toast("error", "Couldn't open file", error);
+		}
+	}
+
+	public void OpenTerminal(string folder)
+	{
+		if (!Services.ExternalTools.OpenTerminal(folder, out var error) && error.Length > 0)
+		{
+			Model?.Toast("error", "Couldn't open terminal", error);
+		}
 	}
 
 	public async Task CopyAsync(string text)

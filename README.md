@@ -2,8 +2,8 @@
 
 A desktop front end for [Crumb](../crumb): your workspaces, what is opened in each, the stream's history, and who
 holds which lock. It is laid out as P4V is: the file trees on the left, a Workspace tab for the files on this machine
-and a Depot tab for the stream as the server has it, and Changes, History and Team in the middle. A panel on the right
-shows the file you pick, and takes no room until you do. It is fast, it is warm to look at, and it follows changes
+and a Depot tab for the stream as the server has it, and Changes, History, Team and Shelves in the middle. A panel on
+the right shows the file you pick, and takes no room until you do. It is fast, it is warm to look at, and it follows changes
 made outside it the moment they land, so a person or an agent running `crumb` in a terminal shows up live.
 
 ```
@@ -29,8 +29,9 @@ Needs Visual Studio 2026 with the C++ workload, or on a Mac macOS 26, Xcode 26, 
 (`brew install ninja powershell`). Both need CMake 3.30+, `VCPKG_ROOT` set, the .NET 10 SDK, and a Crumb checkout beside
 this folder (`../crumb`, or set `LOAF_CRUMB_ROOT`) whose Crumb.Client has `ListStreamFiles`, which the Depot tree is
 built on, `SyncOptions::bAllowMassDelete`, which a sync the person confirmed passes, the `MoveSource` and `MoveTarget`
-that status sets on files moved outside Crumb, which the Changes tab's Moved on disk group shows, and
-`HaveList::HasFiles`, which tells the file watcher whether a change in an ignored folder matters.
+that status sets on files moved outside Crumb, which the Changes tab's Moved on disk group shows,
+`HaveList::HasFiles`, which tells the file watcher whether a change in an ignored folder matters, and
+`Crumb/Client/Shelves.hpp`, for shelving.
 
 ```powershell
 ./build.ps1 -Run
@@ -101,15 +102,15 @@ The workflow needs a few things set up once:
 ```
 
 The demo makes a `crumbd` on `localhost:27861` with a `//Game` depot, two people (ada and bob) with some history, and
-work in progress: an edit, an add, a lock in a numbered change, a hijacked file and a new file. It lives under
-`Build/Demo` and uses its own `CRUMB_CONFIG_FOLDER`, so your real Crumb credentials are never touched. `-Reset`
+work in progress: an edit, an add, a lock in a numbered change, a hijacked file, a new file and a shelf of bob's. It
+lives under `Build/Demo` and uses its own `CRUMB_CONFIG_FOLDER`, so your real Crumb credentials are never touched. `-Reset`
 starts over.
 
 ## Looking at files
 
 - **Click a file or folder** in either tree to see its history. A renamed file's goes back past the rename. The arrow
   beside a folder, or a double click, opens it; the arrow keys walk the tree, and the History tab follows while it shows.
-- **A file in Changes or History** opens its diff in the right-hand panel, and is selected in the file tree on the
+- **A file in Changes, History or Shelves** opens its diff in the right-hand panel, and is selected in the file tree on the
   left, so you can see where it lives.
 - **A file in the Workspace or Depot tree** opens whole: the Workspace tree shows it as it is on disk, the Depot tree
   as the stream's newest revision. Code and text are coloured by their language (TextMate grammars, with CDF's own in
@@ -127,6 +128,26 @@ to the start screen, which lists every server and its workspaces; Ctrl+Shift+B b
 
 History lists what the server has. **Greyed changes** are the ones your workspace doesn't have yet, which Get latest
 brings in; after syncing only some files, a change stays grey until all of its files are here.
+
+## Shelving
+
+A shelf keeps a pending change's files on the server without submitting them: to set work aside, to move it to another
+machine, or to hand it to someone.
+
+- **Shelve** in the Changes tab stores the selected files as they are, and you keep working on them. **Shelve and
+  revert** puts them back as they were too, so the shelf has the only copy. A change's **…** menu does either to all of
+  its files. A shelf belongs to a numbered change, so files in the default change move into a new one, which Loaf asks
+  you to describe. Shelving a file again replaces the copy on the shelf.
+- **A change with a shelf** says how many files are on it, and a click there shows them.
+- **The Shelves tab** lists everyone's shelves in the stream, each file with its diff against the revision it was opened
+  from. **Unshelve** opens a shelf's files in a pending change of yours, whoever shelved them; right-click files to
+  unshelve only those. **Submit** and **Delete** are there for your own shelves. Submitting one leaves your workspace's
+  files alone.
+
+Loaf asks before a shelf costs you anything. Unshelving over files that changed on disk without being opened would
+replace them. For files you have open, it says which you will merge with the shelf's copy, in the merge window as after
+a sync, and which would be replaced. Submitting a pending change deletes its shelf, so Loaf names the files that are only
+there.
 
 ## Comparing and merging
 
@@ -219,12 +240,13 @@ Loaf watches every workspace it knows. Every crumb command that changes local st
 working tree of an open workspace is watched for edits, adds, deletes and read-only flips. A burst of changes is
 gathered for 150 ms (at most 900 ms while it keeps coming) and then refreshes only what it can have changed, with a
 local status that writes nothing, so a refresh never sets off another. A refresh that finds nothing new leaves the
-screen alone. When one workspace's state changes, the other open workspaces on the same stream refresh their history
-and team views, which is how a submit made in another workspace on this machine appears at once.
+screen alone. When one workspace's state changes, the other open workspaces on the same stream refresh their history,
+team and shelves views, which is how a submit made in another workspace on this machine appears at once.
 
 Crumb has no change feed yet for what is submitted on other machines, so the workspace on screen asks for the newest
 change every 20 seconds and when the window regains focus, and reads the history again when there is a new one. Who has
-what open follows on focus, after any operation, and on F5.
+what open follows on focus, after any operation, and on F5, and so do shelves, which the Shelves tab also checks for
+every 20 seconds while it shows.
 
 History, file contents and the depot listing each have a connection of their own, so a click never waits for a scan or a
 sync, and one that another click has overtaken is given up. While files keep changing, as in a build, the next
@@ -239,9 +261,10 @@ workspace of 3,000 files with a server 18 ms away.
 | F5, Ctrl R | Refresh |
 | Ctrl Shift S | Sync… |
 | Ctrl Enter | Submit, in the description box |
-| Ctrl D | Compare the selected file, in Changes |
+| Ctrl D | Compare the selected file, in Changes and Shelves |
 | Ctrl 1, 2, 3 | Changes, History, Team |
 | Ctrl 4, 5 | The Workspace tree, the Depot tree |
+| Ctrl 6 | Shelves |
 | Ctrl B | Show or hide the file trees |
 | Esc | Close the right-hand panel |
 | Alt Home | All workspaces, the start screen |

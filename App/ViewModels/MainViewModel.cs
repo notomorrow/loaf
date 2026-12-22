@@ -27,6 +27,15 @@ public interface IUiHost
 
 	/// <summary>Opens a workspace's right-hand panel in a window of its own.</summary>
 	void ShowInspectorWindow(WorkspaceViewModel workspace);
+
+	/// <summary>Asks where to save a file, returning the chosen path or null.</summary>
+	Task<string?> PickSaveFileAsync(string title, string suggestedName) => Task.FromResult<string?>(null);
+
+	/// <summary>Opens a file in the configured external editor or the OS default app.</summary>
+	void OpenExternal(string path) { }
+
+	/// <summary>Opens a terminal window rooted at a folder.</summary>
+	void OpenTerminal(string folder) { }
 }
 
 /// <summary>The window's state: the sidebar of servers and workspaces, the page, and everything that floats above it.</summary>
@@ -56,7 +65,15 @@ public sealed partial class MainViewModel : ViewModelBase
 	public ObservableCollection<ServerNode> Servers { get; } = [];
 	public ObservableCollection<ToastViewModel> Toasts { get; } = [];
 	public ObservableCollection<LogLineViewModel> Log { get; } = [];
+	public ObservableCollection<LogLineViewModel> FilteredLog { get; } = [];
 	public PaletteViewModel Palette { get; }
+
+	[ObservableProperty]
+	public partial bool LogErrorsOnly { get; set; }
+
+	partial void OnLogErrorsOnlyChanged(bool value) => RebuildFilteredLog();
+
+	public IEnumerable<WorkspaceNode> AllWorkspaces => Servers.SelectMany(s => s.Workspaces);
 
 	[ObservableProperty]
 	public partial PageViewModel? Page { get; set; }
@@ -232,31 +249,82 @@ public sealed partial class MainViewModel : ViewModelBase
 			Toast("error", "Couldn't read Crumb's credentials", exception.Message);
 		}
 
-		var probes = Settings.Current.Workspaces.Select(ProbeAsync).ToList();
-		await Task.WhenAll(probes);
+		var outcomes = await Task.WhenAll(Settings.Current.Workspaces.Select(ProbeSavedAsync));
+		var cleaned = new List<string>(outcomes.Length);
+		var changed = false;
+
+		foreach (var outcome in outcomes)
+		{
+			if (outcome.Probe is { } probe)
+			{
+				if (!SamePath(probe.Root, outcome.Saved))
+				{
+					changed = true;
+
+					if (Settings.Current.LastSelection is { } last
+						&& string.Equals(last, Sessions.Workspace(outcome.Saved), StringComparison.OrdinalIgnoreCase))
+					{
+						Settings.Current.LastSelection = Sessions.Workspace(probe.Root);
+					}
+				}
+
+				if (AllNodes().OfType<WorkspaceNode>().Any(existing => SamePath(existing.Root, probe.Root)))
+				{
+					changed = true;
+					continue;
+				}
+
+				var node = new WorkspaceNode(probe.Root)
+				{
+					Name = probe.Name,
+					Stream = probe.Stream,
+					Server = probe.Server,
+				};
+				GetOrAddServer(probe.Server).Workspaces.Add(node);
+				Watch(node);
+				cleaned.Add(probe.Root);
+			}
+			else
+			{
+				if (AllNodes().OfType<WorkspaceNode>().Any(existing => SamePath(existing.Root, outcome.Saved)))
+				{
+					changed = true;
+					continue;
+				}
+
+				var node = new WorkspaceNode(outcome.Saved) { Problem = outcome.Problem ?? "Unavailable" };
+				GetOrAddServer("Unavailable").Workspaces.Add(node);
+				cleaned.Add(outcome.Saved);
+			}
+		}
+
+		if (changed)
+		{
+			Settings.Current.Workspaces = cleaned;
+			Settings.Save();
+		}
+
 		OnPropertyChanged(nameof(HasNoServers));
 	}
 
-	private async Task<WorkspaceNode> ProbeAsync(string root)
+	private readonly record struct ProbeOutcome(string Saved, ProbeDto? Probe, string? Problem);
+
+	private async Task<ProbeOutcome> ProbeSavedAsync(string saved)
 	{
-		var node = new WorkspaceNode(root);
+		if (!Directory.Exists(saved))
+		{
+			return new ProbeOutcome(saved, null, "Folder no longer exists.");
+		}
 
 		try
 		{
-			var probe = await Core.Call<ProbeDto>(Sessions.App, "app.probe", new { folder = root });
-			node.Name = probe.Name;
-			node.Stream = probe.Stream;
-			node.Server = probe.Server;
-			GetOrAddServer(probe.Server).Workspaces.Add(node);
-			Watch(node);
+			var probe = await Core.Call<ProbeDto>(Sessions.App, "app.probe", new { folder = saved });
+			return new ProbeOutcome(saved, probe, null);
 		}
 		catch (CoreException exception)
 		{
-			node.Problem = exception.Message;
-			GetOrAddServer("Unavailable").Workspaces.Add(node);
+			return new ProbeOutcome(saved, null, exception.Message);
 		}
-
-		return node;
 	}
 
 	public ServerNode GetOrAddServer(string address)
@@ -366,9 +434,16 @@ public sealed partial class MainViewModel : ViewModelBase
 
 	public void RemoveWorkspace(WorkspaceNode node)
 	{
-		foreach (var server in Servers)
+		for (var index = Servers.Count - 1; index >= 0; index--)
 		{
+			var server = Servers[index];
 			server.Workspaces.Remove(node);
+
+			if (server.Address == "Unavailable" && server.Workspaces.Count == 0)
+			{
+				Servers.RemoveAt(index);
+				OnPropertyChanged(nameof(HasNoServers));
+			}
 		}
 
 		Settings.Current.Workspaces.RemoveAll(root => SamePath(root, node.Root));
@@ -524,17 +599,22 @@ public sealed partial class MainViewModel : ViewModelBase
 
 			foreach (var line in lines)
 			{
-				Log.Add(new LogLineViewModel(now, line.State, line.Path, line.Detail, LogLineViewModel.KindOf(line.State)));
+				AddLogLine(new LogLineViewModel(now, line.State, line.Path, line.Detail, LogLineViewModel.KindOf(line.State)));
 			}
 
 			if (!ok)
 			{
-				Log.Add(new LogLineViewModel(now, "error", op, error ?? "", "resolve"));
+				AddLogLine(new LogLineViewModel(now, "error", op, error ?? "", "resolve"));
 			}
 
 			while (Log.Count > kMaxLogLines)
 			{
+				var removed = Log[0];
 				Log.RemoveAt(0);
+				if (FilteredLog.Count > 0 && ReferenceEquals(FilteredLog[0], removed))
+				{
+					FilteredLog.RemoveAt(0);
+				}
 			}
 		});
 	}
@@ -741,8 +821,57 @@ public sealed partial class MainViewModel : ViewModelBase
 		ErrorCount = 0;
 	}
 
+	private void AddLogLine(LogLineViewModel line)
+	{
+		Log.Add(line);
+		if (!LogErrorsOnly || line.Kind == "resolve")
+		{
+			FilteredLog.Add(line);
+		}
+	}
+
+	private void RebuildFilteredLog()
+	{
+		FilteredLog.Clear();
+		foreach (var line in Log)
+		{
+			if (!LogErrorsOnly || line.Kind == "resolve")
+			{
+				FilteredLog.Add(line);
+			}
+		}
+	}
+
 	[RelayCommand]
-	private void ClearLog() => Log.Clear();
+	private void ClearLog()
+	{
+		Log.Clear();
+		FilteredLog.Clear();
+	}
+
+	[RelayCommand]
+	private async Task CopyAllLog()
+	{
+		if (Host is null || FilteredLog.Count == 0)
+		{
+			return;
+		}
+
+		var text = string.Join(Environment.NewLine, FilteredLog.Select(l => $"{l.Time}\t{l.State}\t{l.Path}\t{l.Detail}".TrimEnd()));
+		await Host.CopyAsync(text);
+	}
+
+	[RelayCommand]
+	private void OpenPreferences() => ShowDialog(new PreferencesDialogViewModel(this));
+
+	[RelayCommand]
+	private void GoToChange()
+	{
+		if (CurrentWorkspace is { } ws)
+		{
+			ShowDialog(new GoToChangeDialogViewModel(this, ws));
+		}
+	}
 
 	[RelayCommand]
 	private void OpenPalette()

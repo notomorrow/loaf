@@ -8,7 +8,7 @@ using Loaf.Services;
 
 namespace Loaf.ViewModels;
 
-/// <summary>One open workspace: its status and the four tabs over it.</summary>
+/// <summary>One open workspace: its status and the tabs over it.</summary>
 public sealed partial class WorkspaceViewModel : PageViewModel
 {
 	/// <summary>How old status may be before the window regaining focus refreshes it, as crumbui does.</summary>
@@ -48,6 +48,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	private DateTime mRestUntil = DateTime.MinValue;
 	private ulong mNewestChange;
 	private bool mbCheckingRemote;
+	private CancellationTokenSource? mSyncCts;
 
 	public WorkspaceViewModel(MainViewModel main, WorkspaceNode node) : base(main)
 	{
@@ -59,8 +60,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		History = new HistoryViewModel(this);
 		Files = new FilesViewModel(this);
 		Team = new TeamViewModel(this);
+		Shelves = new ShelvesViewModel(this);
 		Depot = new DepotViewModel(this);
 		Preview = new PreviewViewModel(this);
+		Annotate = new AnnotateViewModel(this);
 		mSignalTimer = new DispatcherTimer(sSignalQuiet, DispatcherPriority.Background, (_, _) => _ = FlushSignalsAsync());
 		mSignalTimer.Stop();
 		mRemoteTimer = new DispatcherTimer(sRemoteCheck, DispatcherPriority.Background, (_, _) => _ = CheckRemoteAsync());
@@ -77,20 +80,24 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	public HistoryViewModel History { get; }
 	public FilesViewModel Files { get; }
 	public TeamViewModel Team { get; }
+	public ShelvesViewModel Shelves { get; }
 	public DepotViewModel Depot { get; }
 
-	/// <summary>The right-hand panel's diff, for a file from Changes or History.</summary>
+	/// <summary>The right-hand panel's diff, for a file from Changes, History or Shelves.</summary>
 	public DiffViewModel Diff { get; } = new();
 
 	/// <summary>The right-hand panel's whole-file preview, for a file from the Workspace or Depot tree.</summary>
 	public PreviewViewModel Preview { get; }
 
+	/// <summary>The right-hand panel's line-by-line blame / annotate view.</summary>
+	public AnnotateViewModel Annotate { get; }
+
 	/// <summary>Gets versions of this workspace's files to compare and merge.</summary>
 	public WorkspaceFiles Versions => new(Main.Core, Root);
 
-	/// <summary>What the right-hand panel shows: diff or preview, or empty when it's closed and takes no room.</summary>
+	/// <summary>What the right-hand panel shows: diff, preview or annotate, or empty when closed.</summary>
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(IsInspectorOpen), nameof(IsInspectorDocked), nameof(ShowsDiff), nameof(ShowsPreview))]
+	[NotifyPropertyChangedFor(nameof(IsInspectorOpen), nameof(IsInspectorDocked), nameof(ShowsDiff), nameof(ShowsPreview), nameof(ShowsAnnotate))]
 	public partial string Inspecting { get; set; } = "";
 
 	/// <summary>The panel is in a window of its own rather than beside the lists.</summary>
@@ -102,6 +109,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	public bool IsInspectorDocked => IsInspectorOpen && !IsInspectorPoppedOut;
 	public bool ShowsDiff => Inspecting == "diff";
 	public bool ShowsPreview => Inspecting == "preview";
+	public bool ShowsAnnotate => Inspecting == "annotate";
 
 	/// <summary>Where the panel's file came from, said over it.</summary>
 	[ObservableProperty]
@@ -110,7 +118,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	[ObservableProperty]
 	public partial string InspectorIcon { get; set; } = "\uE8A5";
 
-	/// <summary>changes, history, workspace or depot, and the path shown, so a second click on it does nothing.</summary>
+	/// <summary>changes, history, shelves, workspace or depot, and the path shown, so a second click on it does nothing.</summary>
 	private string mInspectedFrom = "";
 	private string mInspectedKey = "";
 
@@ -162,14 +170,15 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	[ObservableProperty]
 	public partial string SyncText { get; set; } = "";
 
-	/// <summary>The main pane's tab: changes, history or team.</summary>
+	/// <summary>The main pane's tab: changes, history, team or shelves.</summary>
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(IsChangesTab), nameof(IsHistoryTab), nameof(IsTeamTab))]
+	[NotifyPropertyChangedFor(nameof(IsChangesTab), nameof(IsHistoryTab), nameof(IsTeamTab), nameof(IsShelvesTab))]
 	public partial string Tab { get; set; } = "changes";
 
 	public bool IsChangesTab { get => Tab == "changes"; set { if (value) Tab = "changes"; } }
 	public bool IsHistoryTab { get => Tab == "history"; set { if (value) Tab = "history"; } }
 	public bool IsTeamTab { get => Tab == "team"; set { if (value) Tab = "team"; } }
+	public bool IsShelvesTab { get => Tab == "shelves"; set { if (value) Tab = "shelves"; } }
 
 	/// <summary>The file pane's tab, as P4V splits them: workspace, the files on this machine, or depot, the stream as
 	/// the server has it.</summary>
@@ -210,8 +219,11 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		mSignalTimer.Stop();
 		mRemoteTimer.Stop();
 		History.Close();
+		Shelves.Close();
 		Preview.Clear();
+		Annotate.Clear();
 		Diff.Clear();
+		mSyncCts?.Cancel();
 	}
 
 	public override async Task OnShownAsync(bool from_focus)
@@ -226,12 +238,15 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 				_ = History.LoadAsync(quiet: true);
 			}
 
+			// Changes marks the pending changes that have a shelf.
+			_ = Shelves.FollowAsync();
 			await RefreshStatusAsync();
 			await LoadTabAsync(force: false);
 			return;
 		}
 
 		_ = CheckRemoteAsync();
+		_ = Shelves.KeepUpAsync();
 
 		if (mbStale && !from_focus)
 		{
@@ -256,6 +271,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 				break;
 			case "team" when force || !Team.IsLoaded || Team.IsStale:
 				await Team.LoadAsync(quiet: Team.IsLoaded && !force);
+				break;
+			case "shelves":
+				await Shelves.LoadAsync(quiet: Shelves.IsLoaded && !force);
 				break;
 		}
 
@@ -362,6 +380,11 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			{
 				RefreshInspector();
 			}
+		}
+
+		if (state || peer)
+		{
+			await Shelves.FollowAsync();
 		}
 
 		if ((state || peer) && Depot.IsLoaded)
@@ -537,6 +560,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	public async Task RefreshAllAsync()
 	{
 		await RefreshStatusAsync();
+
+		if (!IsShelvesTab)
+		{
+			_ = Shelves.LoadAsync(quiet: true);
+		}
+
 		await LoadTabAsync(force: true);
 	}
 
@@ -553,6 +582,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		}
 
 		mbCheckingRemote = true;
+
+		if (IsShelvesTab)
+		{
+			// A shelf makes no change that the check below would see.
+			_ = Shelves.KeepUpAsync();
+		}
 
 		try
 		{
@@ -611,14 +646,40 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		{
 			await Team.LoadAsync(quiet: true);
 		}
+
+		await Shelves.FollowAsync();
 	}
 
-	public void ShowSyncDialog() => Main.ShowDialog(new SyncDialogViewModel(Main, this));
+	public void ShowSyncDialog(string[]? scopePaths = null, string? scopeLabel = null) =>
+		Main.ShowDialog(new SyncDialogViewModel(Main, this, scopePaths, scopeLabel));
+
+	public void ShowReconcileDialog(string[]? scopePaths = null, string? scopeLabel = null) =>
+		Main.ShowDialog(new ReconcileDialogViewModel(Main, this, scopePaths, scopeLabel));
+
+	[RelayCommand]
+	private void OpenWorkspaceSettings() => Main.ShowDialog(new WorkspaceSettingsDialogViewModel(Main, this));
+
+	[RelayCommand]
+	private void OpenMergeStream() => Main.ShowDialog(new MergeStreamDialogViewModel(Main, this));
+
+	[RelayCommand]
+	private void CancelSync() => mSyncCts?.Cancel();
 
 	/// <summary>Syncs, or with preview says what a sync would do. Crumb stops a sync that deletes a quarter or more of the
 	/// workspace unless allowMassDelete says the person agreed to it.</summary>
-	public Task<SyncDto> SyncAsync(ulong? change, bool force, bool preview, IEnumerable<string>? paths = null, bool allowMassDelete = false) =>
-		Call<SyncDto>("ws.sync", new { change = change ?? 0, force, preview, allowMassDelete, paths = paths?.ToArray() ?? [] }, OnSyncProgress);
+	public Task<SyncDto> SyncAsync(ulong? change, bool force, bool preview, IEnumerable<string>? paths = null,
+		bool allowMassDelete = false, bool none = false, bool keep = false, ulong? revision = null, CancellationToken cancel = default) =>
+		Call<SyncDto>("ws.sync", new
+		{
+			change = change ?? 0,
+			revision = revision ?? 0,
+			none,
+			keep,
+			force,
+			preview,
+			allowMassDelete,
+			paths = paths?.ToArray() ?? [],
+		}, OnSyncProgress, cancel);
 
 	private void OnSyncProgress(JsonElement progress)
 	{
@@ -641,20 +702,24 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	/// when that would delete a large share of the workspace, asks before going on: a server that stops listing files to
 	/// you, as it does when it takes away your read permission, would otherwise have the sync empty the workspace.
 	/// </summary>
-	public async Task RunSyncAsync(ulong? change, bool force, IEnumerable<string>? paths = null, bool confirmed = false)
+	public async Task RunSyncAsync(ulong? change, bool force, IEnumerable<string>? paths = null, bool confirmed = false,
+		bool none = false, bool keep = false, ulong? revision = null)
 	{
 		var scope = paths?.ToArray();
+		mSyncCts?.Cancel();
+		using var cts = new CancellationTokenSource();
+		mSyncCts = cts;
 		IsSyncing = true;
 		SyncProgress = 0;
 		SyncText = "Checking what the sync would do…";
 
-		if (!confirmed && await CheckDeletesAsync(change, force, scope) is { } warning)
+		if (!confirmed && !keep && await CheckDeletesAsync(change, force, scope, none, revision) is { } warning)
 		{
 			IsSyncing = false;
 			SyncText = "";
 			Main.ShowDialog(new ConfirmDialogViewModel(Main, warning.Title, warning.Message, "Sync anyway", danger: true, () =>
 			{
-				_ = RunSyncAsync(change, force, scope, confirmed: true);
+				_ = RunSyncAsync(change, force, scope, confirmed: true, none: none, keep: keep, revision: revision);
 				return Task.CompletedTask;
 			}));
 			return;
@@ -666,19 +731,33 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		{
 			await Main.RunAsync("Syncing", async () =>
 			{
-				var result = await SyncAsync(change, force, preview: false, scope, allowMassDelete: confirmed);
+				var result = await SyncAsync(change, force, preview: false, scope, allowMassDelete: confirmed, none: none, keep: keep, revision: revision, cancel: cts.Token);
 				var files = result.Files ?? [];
 				var blocked = files.Count(file => file.Action == "blocked");
 				var fetched = files.Count(file => file.Action is "added" or "updated");
 				var deleted = files.Count(file => file.Action == "deleted");
 
-				if (files.Count == 0)
+				var scheduled = result.Scheduled?.Count ?? 0;
+
+				if (files.Count == 0 && scheduled > 0)
 				{
-					Main.Toast("success", $"Already up to date at @{result.Target}");
+					Main.Toast("warning", $"{scheduled} file(s) need resolve", $"Marked against @{result.Target}. Resolve them before submitting.");
+				}
+				else if (files.Count == 0)
+				{
+					Main.Toast("success", none ? "Nothing to remove" : $"Already up to date at @{result.Target}");
 				}
 				else if (blocked > 0)
 				{
 					Main.Toast("warning", $"Sync stopped at {blocked} blocked file(s)", "Hijacked or untracked files are in the way. Reconcile them, or sync with Force.");
+				}
+				else if (keep)
+				{
+					Main.Toast("success", $"Flushed {files.Count} file(s) to @{result.Target}", "Local files on disk were not modified.");
+				}
+				else if (none)
+				{
+					Main.Toast("success", $"Removed {deleted} file(s) from workspace");
 				}
 				else
 				{
@@ -692,8 +771,16 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 				}
 			}, "Sync failed");
 		}
+		catch (OperationCanceledException)
+		{
+			Main.Toast("info", "Sync cancelled");
+		}
 		finally
 		{
+			if (ReferenceEquals(mSyncCts, cts))
+			{
+				mSyncCts = null;
+			}
 			IsSyncing = false;
 			SyncText = "";
 		}
@@ -708,13 +795,13 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
 	/// <summary>Previews a sync and returns a warning when it would delete a large share of the workspace, or null. A
 	/// preview that fails says nothing: the sync itself then reports the problem.</summary>
-	private async Task<(string Title, string Message)?> CheckDeletesAsync(ulong? change, bool force, string[]? paths)
+	private async Task<(string Title, string Message)?> CheckDeletesAsync(ulong? change, bool force, string[]? paths, bool none = false, ulong? revision = null)
 	{
 		SyncDto plan;
 
 		try
 		{
-			plan = await SyncAsync(change, force, preview: true, paths);
+			plan = await SyncAsync(change, force, preview: true, paths, none: none, revision: revision);
 		}
 		catch (CoreException)
 		{
@@ -728,7 +815,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			return null;
 		}
 
-		var target = change is { } number ? $"#{number}" : "the newest change";
+		var target = none ? "#none" : change is { } number ? $"@{number}" : "the newest change";
 
 		if (deletes * 10 >= plan.Had * 9)
 		{
@@ -750,18 +837,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	private void Sync() => ShowSyncDialog();
 
 	[RelayCommand]
-	private void Reconcile() => ChooseChange("Reconcile the workspace", "Reconcile", async change =>
-	{
-		await Main.RunAsync("Reconciling", async () =>
-		{
-			var result = await Call<ReconcileDto>("ws.reconcile", new { change });
-			var planned = result.Planned?.Count ?? 0;
-			Main.Toast(planned == 0 ? "info" : "success",
-				planned == 0 ? "Nothing changed outside Crumb" : $"Opened {result.Opened} file(s) that changed outside Crumb",
-				result.Refused is { Count: > 0 } refused ? refused[0].Detail : "");
-		});
-		await AfterChangeAsync();
-	}, "Opens the edits, adds and deletes made outside Crumb in a pending change.");
+	private void Reconcile() => ShowReconcileDialog();
 
 	[RelayCommand]
 	private void RevealRoot() => Main.Host?.Reveal(Root);
@@ -814,17 +890,84 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			return;
 		}
 
-		Show("diff", "history", key, $"History · #{file.Change} against the revision before", "\uE81C");
+		Show("diff", "history", key, $"History · @{file.Change} against the revision before", "\uE81C");
 		mReadInspected = () => Versions.CompareRevisionAsync(file);
 		_ = Diff.LoadRevisionAsync(this, file);
+	}
+
+	/// <summary>A file on a shelf, in the panel against the revision it was opened from, and selected in the file tree.</summary>
+	public void InspectShelved(ShelfFileItem file)
+	{
+		RevealInTree(file.Path);
+		var key = $"{file.Shelf.Change}/{file.Path}";
+
+		if (ShowsDiff && mInspectedFrom == "shelves" && mInspectedKey == key)
+		{
+			return;
+		}
+
+		Show("diff", "shelves", key, $"Shelf {file.Shelf.Change} · against its base revision", "\uE8B7");
+		LoadShelved(file);
+	}
+
+	private void LoadShelved(ShelfFileItem file)
+	{
+		mReadInspected = () => Versions.CompareShelvedAsync(file.Shelf.Change, file.File, file.From);
+		_ = Diff.LoadShelvedAsync(this, file);
+	}
+
+	/// <summary>After a shelf changed: the panel's diff of a file on it follows the shelf.</summary>
+	/// <param name="files">What is on the shelf now.</param>
+	public void RefreshShelved(string shelf, IReadOnlyList<ShelfFileItem> files)
+	{
+		if (!ShowsDiff || mInspectedFrom != "shelves" || !mInspectedKey.StartsWith(shelf + "/", StringComparison.Ordinal))
+		{
+			return;
+		}
+
+		if (files.FirstOrDefault(file => mInspectedKey == $"{shelf}/{file.Path}") is { } file)
+		{
+			LoadShelved(file);
+		}
+		else
+		{
+			Diff.ShowNote($"This file isn't on shelf {shelf} any more.", "\uE8B7");
+		}
 	}
 
 	/// <summary>The panel's diff in a compare window.</summary>
 	[RelayCommand]
 	private Task OpenInspectedDiff() => mReadInspected is { } read ? OpenDiffAsync(read) : Task.CompletedTask;
 
-	/// <summary>Opens two versions of a file in a compare window.</summary>
-	public Task OpenDiffAsync(Func<Task<DiffRequest>> read) => Main.RunAsync("Comparing", async () => Main.Host?.ShowDiff(await read()));
+	/// <summary>Opens two versions of a file in the configured external diff tool, or in Loaf's compare window.</summary>
+	public Task OpenDiffAsync(Func<Task<DiffRequest>> read) => Main.RunAsync("Comparing", async () =>
+	{
+		var request = await read();
+		var external = Main.Settings.Current.ExternalDiffTool;
+
+		if (!string.IsNullOrWhiteSpace(external) && !request.Left.IsBinary && !request.Right.IsBinary)
+		{
+			var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Loaf", "ExtDiff", Guid.NewGuid().ToString("N")[..8]);
+			Directory.CreateDirectory(dir);
+			var name = Fmt.FileName(request.Name);
+			var leftFile = System.IO.Path.Combine(dir, $"base_{name}");
+			var rightFile = request.Right.FilePath is { Length: > 0 } local && File.Exists(local)
+				? local
+				: System.IO.Path.Combine(dir, $"other_{name}");
+			await File.WriteAllTextAsync(leftFile, request.Left.Text ?? "");
+			if (rightFile != request.Right.FilePath)
+			{
+				await File.WriteAllTextAsync(rightFile, request.Right.Text ?? "");
+			}
+
+			if (ExternalTools.LaunchDiff(external, leftFile, rightFile, out _))
+			{
+				return;
+			}
+		}
+
+		Main.Host?.ShowDiff(request);
+	});
 
 	/// <summary>Merges files that need resolve, a window for each in turn. Closing one without saving stops there.</summary>
 	public async Task MergeAsync(IReadOnlyList<string> paths)
@@ -904,7 +1047,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	}
 
 	/// <summary>A whole file from a tree: as it is on disk from the workspace tree, at head from the depot tree.</summary>
-	public void PreviewFile(TreeRow row, bool depot, ulong size = 0)
+	public void PreviewFile(TreeRow row, bool depot, ulong size = 0, string? streamOverride = null)
 	{
 		if (row.IsFolder)
 		{
@@ -912,14 +1055,95 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		}
 
 		var from = depot ? "depot" : "workspace";
+		var key = string.IsNullOrEmpty(streamOverride) ? row.Path : $"{streamOverride}/{row.Path}";
 
-		if (ShowsPreview && mInspectedFrom == from && mInspectedKey == row.Path)
+		if (ShowsPreview && mInspectedFrom == from && mInspectedKey == key)
 		{
 			return;
 		}
 
-		Show("preview", from, row.Path, depot ? $"Depot · the newest revision in {Stream}" : "Workspace · the file on disk", depot ? "\uE968" : "\uE80F");
-		_ = Preview.LoadAsync(row.Path, depot, row.Kind, row.Label, size, change: row.Change);
+		var streamLabel = string.IsNullOrEmpty(streamOverride) ? Stream : streamOverride;
+		Show("preview", from, key, depot ? $"Depot · the newest revision in {streamLabel}" : "Workspace · the file on disk", depot ? "\uE968" : "\uE80F");
+		_ = Preview.LoadAsync(row.Path, depot, row.Kind, row.Label, size, change: row.Change, streamOverride: streamOverride);
+	}
+
+	/// <summary>Opens line-by-line blame / annotate for a file in the Inspector panel.</summary>
+	public void InspectAnnotate(string path, ulong upTo = 0)
+	{
+		var key = upTo > 0 ? $"{path}@{upTo}" : path;
+		Show("annotate", "annotate", key, upTo > 0 ? $"Annotate · {Fmt.FileName(path)} at @{upTo}" : $"Annotate · {Fmt.FileName(path)}", "\uE8A1");
+		_ = Annotate.LoadAsync(path, upTo);
+	}
+
+	/// <summary>Saves any depot revision of a file to a user-chosen location on disk.</summary>
+	public async Task SaveRevisionAsAsync(string streamPath, ulong change = 0, string? streamOverride = null)
+	{
+		if (Main.Host is null)
+		{
+			return;
+		}
+
+		var suggested = change > 0
+			? $"{System.IO.Path.GetFileNameWithoutExtension(streamPath)}@{change}{System.IO.Path.GetExtension(streamPath)}"
+			: Fmt.FileName(streamPath);
+		var dest = await Main.Host.PickSaveFileAsync("Save revision as…", suggested);
+		if (string.IsNullOrWhiteSpace(dest))
+		{
+			return;
+		}
+
+		await Main.RunAsync("Saving revision", async () =>
+		{
+			var reply = await Look<RevisionsDto>("files", "ws.read", new
+			{
+				stream = streamOverride ?? "",
+				revisions = new[] { new { path = streamPath, head = change == 0, change } },
+				to = dest,
+			});
+			var rev = reply.Revisions?.FirstOrDefault();
+			if (rev is null || rev.Gone)
+			{
+				Main.Toast("warning", "Revision has no content", "It was deleted or purged on the server.");
+				return;
+			}
+
+			if (rev.Bytes is { } bytes)
+			{
+				await File.WriteAllBytesAsync(dest, bytes);
+			}
+			else if (!string.IsNullOrEmpty(rev.Saved) && !string.Equals(rev.Saved, dest, StringComparison.OrdinalIgnoreCase))
+			{
+				File.Copy(rev.Saved, dest, overwrite: true);
+			}
+
+			Main.Toast("success", "Saved revision", dest);
+		}, "Couldn't save revision");
+	}
+
+	/// <summary>Appends -path exclusion rules to the workspace view and updates the server spec.</summary>
+	public async Task ExcludeFromViewAsync(string[] patterns)
+	{
+		if (patterns.Length == 0)
+		{
+			return;
+		}
+
+		await Main.RunAsync("Updating workspace view", async () =>
+		{
+			var info = await Call<WorkspaceInfoDto>("ws.info");
+			var view = new List<string>(info.View is { Count: > 0 } ? info.View : ["..."]);
+			foreach (var pattern in patterns)
+			{
+				var rule = pattern.StartsWith('-') ? pattern : "-" + pattern;
+				if (!view.Contains(rule, StringComparer.OrdinalIgnoreCase))
+				{
+					view.Add(rule);
+				}
+			}
+
+			await Call<WorkspaceRecordDto>("ws.workspace.update", new { view });
+			Main.Toast("success", $"Excluded {patterns.Length} path(s) from workspace view", "Sync to remove excluded files from disk.");
+		}, "Couldn't update workspace view");
 	}
 
 	private void Show(string what, string from, string key, string caption, string icon)
@@ -939,6 +1163,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		mInspectedKey = "";
 		Diff.Clear();
 		Preview.Clear();
+		Annotate.Clear();
 	}
 
 	[RelayCommand]
@@ -993,27 +1218,76 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	/// <summary>The pending change files were last opened in, which the change picker offers first.</summary>
 	public string LastOpenChange { get; set; } = "default";
 
-	/// <summary>Asks which pending change to open files in, then opens them there with open.</summary>
-	public void ChooseChange(string title, string primary, Func<string, Task> open, string message = "", bool danger = false) =>
-		Main.ShowDialog(new ChooseChangeDialogViewModel(Main, this, title, message, primary, danger, open));
+	/// <summary>Asks which pending change to open files in, respecting the user's PromptForChangeOnOpen preference.</summary>
+	/// <param name="prefer">The change to offer first, rather than the one files were last opened in.</param>
+	public void ChooseChange(string title, string primary, Func<string, Task> open, string message = "", bool danger = false, string? prefer = null)
+	{
+		var mode = Main.Settings.Current.PromptForChangeOnOpen;
+		if (!danger && (mode == "never" || (mode == "when-numbered" && Changes.Targets.Count <= 1)))
+		{
+			var target = prefer ?? LastOpenChange;
+			if (!Changes.Targets.Any(t => t.Change == target))
+			{
+				target = "default";
+			}
+
+			_ = open(target);
+			return;
+		}
+
+		Main.ShowDialog(new ChooseChangeDialogViewModel(Main, this, title, message, primary, danger, open, prefer));
+	}
+
+	/// <summary>Checks out files, offering one-click "Sync &amp; Check out" if any are refused as out of date.</summary>
+	public async Task CheckoutFilesAsync(string[] paths, string change, bool syncFirst = false, bool alsoLock = false)
+	{
+		List<OpenedRecordDto> outOfDate = [];
+
+		await Main.RunAsync(syncFirst ? "Syncing & checking out" : "Check out", async () =>
+		{
+			var data = await Main.Core.Call(Session, "ws.checkout", new { paths, change, syncFirst });
+			if (!syncFirst && data.TryGetProperty("refused", out var list) && list.ValueKind == JsonValueKind.Array)
+			{
+				var refused = list.Deserialize<List<OpenedRecordDto>>(CoreJson.Options) ?? [];
+				outOfDate = [.. refused.Where(r => r.Refusal is "OutOfDate" or "Conflict" || r.Detail.Contains("sync", StringComparison.OrdinalIgnoreCase))];
+			}
+
+			if (outOfDate.Count == 0)
+			{
+				ReportOpening(data, "check out");
+			}
+		}, "Couldn't check out");
+
+		if (alsoLock && outOfDate.Count == 0)
+		{
+			await RunFileOpAsync("ws.lock", new { paths }, "lock");
+			return;
+		}
+
+		await AfterChangeAsync();
+
+		if (outOfDate.Count > 0)
+		{
+			var stalePaths = outOfDate.Select(r => r.Path).ToArray();
+			Main.ShowDialog(new ConfirmDialogViewModel(Main,
+				"Sync & check out?",
+				$"{Fmt.Names(stalePaths)} {(stalePaths.Length == 1 ? "is" : "are")} behind head. Sync to head and check out now?",
+				"Sync & check out",
+				danger: false,
+				() => CheckoutFilesAsync(stalePaths, change, syncFirst: true, alsoLock: alsoLock)));
+		}
+	}
 
 	/// <summary>A dialog title for an action on paths: the file's name for one, a count for more.</summary>
 	public static string NameFiles(string verb, string[] paths) =>
 		paths.Length == 1 ? $"{verb} {Path.GetFileName(paths[0].TrimEnd('/', '\\'))}" : $"{verb} {paths.Length:N0} files";
 
-	/// <summary>Opens new files for add in a change. Crumb adds into the default change, so files for another change move
-	/// there once added.</summary>
+	/// <summary>Opens new files for add directly into the target pending change.</summary>
 	public async Task AddToChangeAsync(string[] paths, string change)
 	{
 		await Main.RunAsync("Add", async () =>
 		{
-			var data = await Main.Core.Call(Session, "ws.add", new { paths });
-
-			if (change != "default")
-			{
-				await Main.Core.Call(Session, "ws.reopen", new { paths, change });
-			}
-
+			var data = await Main.Core.Call(Session, "ws.add", new { paths, change });
 			ReportOpening(data, "add");
 		}, "Couldn't add");
 

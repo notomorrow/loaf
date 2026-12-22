@@ -151,6 +151,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
+  <!-- A dialog's button has accent too, whose colour Fluent puts on the presenter, over the button's own. -->
+  <Style Selector="Button.danger:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StateDelete}" />
+  </Style>
   <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource StateResolve}" />
     <Setter Property="Foreground" Value="{DynamicResource LoafOnAccent}" />

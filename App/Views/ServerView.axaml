@@ -74,15 +74,18 @@
       <!-- Depots -->
       <Border Classes="card" Padding="20,16" IsVisible="{Binding IsLoaded}">
         <StackPanel Spacing="14">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
             <StackPanel Spacing="2">
               <TextBlock Classes="h2" Text="Depots and streams" />
-              <TextBlock Classes="caption faint" Text="Click a stream to make a workspace on it." />
+              <TextBlock Classes="caption faint" Text="Click a stream to make a workspace on it, or branch a new stream." />
             </StackPanel>
             <Button Grid.Column="1" Classes="tool" Command="{Binding NewUserCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE77B;" FontSize="12" /><TextBlock Text="New user" /></StackPanel>
             </Button>
-            <Button Grid.Column="2" Classes="subtle" Command="{Binding NewDepotCommand}">
+            <Button Grid.Column="2" Classes="subtle" Command="{Binding NewStreamCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE8AB;" FontSize="12" /><TextBlock Text="New stream" /></StackPanel>
+            </Button>
+            <Button Grid.Column="3" Classes="subtle" Command="{Binding NewDepotCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE710;" FontSize="12" /><TextBlock Text="New depot" /></StackPanel>
             </Button>
           </Grid>
@@ -111,6 +114,27 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                 </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Streams}" IsVisible="{Binding Streams.Count, Converter={x:Static s:IsSetConverter.Instance}}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:StreamItem">
+                <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="0,6">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                    <TextBlock Classes="icon k-accent" Text="&#xE8AB;" FontSize="12" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock FontWeight="Medium" Text="{Binding Root}" />
+                      <TextBlock Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="tool" Content="New workspace"
+                            Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).NewWorkspaceOnCommand}" CommandParameter="{Binding Root}" />
+                    <Button Grid.Column="3" Classes="ghost icon" Width="26" Height="26" IsVisible="{Binding CanClose}" ToolTip.Tip="Close stream"
+                            Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).CloseStreamCommand}" CommandParameter="{Binding}">
+                      <TextBlock Classes="icon" Text="&#xE711;" FontSize="10" />
+                    </Button>
+                  </Grid>
+                </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -155,6 +179,27 @@
                         <TextBlock Classes="icon" Text="&#xE74D;" FontSize="12" />
                       </Button>
                     </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Streams}" IsVisible="{Binding Streams.Count, Converter={x:Static s:IsSetConverter.Instance}}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:StreamItem">
+                <Border BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="0,6">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                    <TextBlock Classes="icon k-accent" Text="&#xE8AB;" FontSize="12" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock FontWeight="Medium" Text="{Binding Root}" />
+                      <TextBlock Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="tool" Content="New workspace"
+                            Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).NewWorkspaceOnCommand}" CommandParameter="{Binding Root}" />
+                    <Button Grid.Column="3" Classes="ghost icon" Width="26" Height="26" IsVisible="{Binding CanClose}" ToolTip.Tip="Close stream"
+                            Command="{Binding $parent[UserControl].((vm:ServerViewModel)DataContext).CloseStreamCommand}" CommandParameter="{Binding}">
+                      <TextBlock Classes="icon" Text="&#xE711;" FontSize="10" />
+                    </Button>
                   </Grid>
                 </Border>
               </DataTemplate>

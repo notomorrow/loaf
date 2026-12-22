@@ -53,25 +53,32 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 
 		if (workspace is not null)
 		{
-			Command("Sync to head", "Bring the workspace to the stream's newest change", "\uE895", () => _ = workspace.RunSyncAsync(null, false), "Ctrl Shift S");
-			Command("Sync…", "Choose a change, preview, or force", "\uE895", workspace.ShowSyncDialog);
+			Command("Sync to head", "Bring the workspace to the stream's newest change", "\uE895", () => _ = workspace.RunSyncAsync(null, false));
+			Command("Sync…", "Choose a change, file rev, #none, preview, flush, or force", "\uE895", () => workspace.ShowSyncDialog(), "Ctrl Shift S");
+			Command("Go to changelist…", "Jump straight to any submitted changelist number", "\uE81C", () => Main.GoToChangeCommand.Execute(null), "Ctrl G");
+			Command("Workspace settings & view…", "Edit view rules, line endings, verify files, or switch stream", "\uE713", () => workspace.OpenWorkspaceSettingsCommand.Execute(null));
+			Command("Merge from stream…", "Integrate changes from another stream into this workspace", "\uE8AB", () => workspace.OpenMergeStreamCommand.Execute(null));
 			Command("Refresh", "Read status again", "\uE72C", () => _ = workspace.RefreshAllAsync(), "F5");
 			Command("Reconcile", "Open files changed outside Crumb", "\uE762", () => workspace.ReconcileCommand.Execute(null));
 			Command("Submit", "Submit the selected pending change", "\uE898", () => workspace.Changes.SubmitCommand.Execute(null), "Ctrl Enter");
 			Command("Generate description", "Write a changelist description from its diffs", "\uE945", () => workspace.Changes.GenerateDescriptionCommand.Execute(null));
 			Command("New pending change", "Make a numbered change to group work", "\uE710", () => workspace.Changes.NewChangeCommand.Execute(null));
+			Command("Shelve the change", "Keep the selected pending change's files on the server", "\uE8B7", () => workspace.Changes.ShelveTarget(revert: false));
+			Command("Shelve and revert the change", "Set the selected pending change aside", "\uE8B7", () => workspace.Changes.ShelveTarget(revert: true));
 			Command("Revert unchanged files", "Close opened files equal to their base", "\uE7A7", () => workspace.Changes.RevertUnchangedCommand.Execute(null));
 			Command("Show changes", "", "\uE8F1", () => workspace.Tab = "changes", "Ctrl 1");
 			Command("Show history", "", "\uE81C", () => workspace.Tab = "history", "Ctrl 2");
 			Command("Show team", "Who has what open", "\uE716", () => workspace.Tab = "team", "Ctrl 3");
+			Command("Show shelves", "Changes kept on the server without submitting", "\uE8B7", () => workspace.Tab = "shelves", "Ctrl 6");
 			Command("Show workspace files", "The files on this machine", "\uE80F", () => workspace.SelectTabCommand.Execute("workspace"), "Ctrl 4");
 			Command("Show the depot", "The stream as the server has it", "\uE968", () => workspace.SelectTabCommand.Execute("depot"), "Ctrl 5");
 			Command(workspace.IsFilePaneOpen ? "Hide the file trees" : "Show the file trees", "", "\uE8A0", () => workspace.ToggleFilePaneCommand.Execute(null), "Ctrl B");
 			Command("Reveal workspace folder", workspace.Root, "\uE838", () => Main.Host?.Reveal(workspace.Root));
 		}
 
-		Command("Connect to a server", "Log in with a token", "\uE968", () => Main.ConnectCommand.Execute(null));
-		Command("CL description generator settings…", "Google AI API key, model, or agy CLI", "\uE713", () => Main.OpenAiSettings());
+		Command("Connect to a server", "Log in with a token or username & password", "\uE968", () => Main.ConnectCommand.Execute(null));
+		Command("Preferences…", "External diff/merge/editor tools, changelist prompt, double-click", "\uE713", () => Main.OpenPreferencesCommand.Execute(null));
+		Command("CL description generator settings…", "Google AI API key, model, or agy CLI", "\uE945", () => Main.OpenAiSettings());
 		Command("Open a workspace", "Add a workspace folder from this machine", "\uE8B7", () => Main.OpenWorkspaceCommand.Execute(null));
 		Command(Main.IsDark ? "Switch to the light theme" : "Switch to the dark theme", "Brioche or Sourdough", Main.IsDark ? "\uE706" : "\uE708", () => Main.ToggleThemeCommand.Execute(null), "Ctrl Shift L");
 		Command("Toggle the activity log", "What each operation printed", "\uE81C", () => Main.ToggleLogCommand.Execute(null), "Ctrl `");
@@ -171,7 +178,7 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 
 		if (contains >= 0)
 		{
-			return 1000 - contains + (contains == 0 || haystack[contains - 1] is ' ' or '/' or '.' or '#' ? 200 : 0);
+			return 1000 - contains + (contains == 0 || haystack[contains - 1] is ' ' or '/' or '.' or '#' or '@' ? 200 : 0);
 		}
 
 		var score = 0;

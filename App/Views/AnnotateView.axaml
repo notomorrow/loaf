@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             x:Class="Loaf.Views.AnnotateView"
+             x:DataType="vm:AnnotateViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="16,10,10,8">
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock Classes="h3" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="caption faint" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="ghost icon" Width="30" Height="30" Command="{Binding ShowHistoryCommand}" ToolTip.Tip="History of this file">
+        <TextBlock Classes="icon" Text="&#xE81C;" FontSize="13" />
+      </Button>
+    </Grid>
+
+    <Border Grid.Row="1" Padding="12,0,12,8">
+      <TextBox Text="{Binding Query}" Watermark="Filter by text, user, or @change…" />
+    </Border>
+
+    <Border Grid.Row="2" Background="{DynamicResource LoafCode}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+      <Panel>
+        <ListBox Classes="plain" ItemsSource="{Binding Lines}" Background="Transparent" Padding="0,4" IsVisible="{Binding !HasMessage}">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="vm:AnnotateLineRow">
+              <Grid ColumnDefinitions="66,92,50,*" Height="20" ToolTip.Tip="{Binding Tooltip}">
+                <Button Classes="tool" Padding="6,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                        Command="{Binding $parent[UserControl].((vm:AnnotateViewModel)DataContext).JumpToChangeCommand}"
+                        CommandParameter="{Binding}"
+                        IsVisible="{Binding !SameAsPrevious}">
+                  <TextBlock Classes="mono k-accent" FontSize="11.5" Text="{Binding ChangeLabel}" />
+                </Button>
+                <TextBlock Grid.Column="1" Classes="mono faint" FontSize="11.5" Text="{Binding User}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Classes="mono faint" FontSize="11.5" Text="{Binding LineNumber}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0" />
+                <TextBlock Grid.Column="3" Classes="mono" FontSize="12" Text="{Binding Text}" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock IsVisible="{Binding HasMessage}" Classes="muted" Text="{Binding Message}" TextWrapping="Wrap"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" />
+        <v:BusyBar Height="2" MinWidth="0" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

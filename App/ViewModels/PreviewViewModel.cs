@@ -30,6 +30,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 	private string mPath = "";
 	private ulong mChange;
 	private bool mbDepot;
+	private string? mStreamOverride;
 	private string? mLocalFile;
 	private string? mOpenFile;
 
@@ -143,7 +144,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 
 	/// <summary>Shows a file: from disk for the workspace tree, falling back to the depot when it is missing there, and
 	/// the stream's newest revision for the depot tree, which change names.</summary>
-	public async Task LoadAsync(string path, bool depot, string kind, string label, ulong size = 0, bool ask = true, ulong change = 0)
+	public async Task LoadAsync(string path, bool depot, string kind, string label, ulong size = 0, bool ask = true, ulong change = 0, string? streamOverride = null)
 	{
 		var request = ++mRequest;
 		mWork.Cancel();
@@ -151,9 +152,11 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 		mChange = change;
 		mPath = path;
 		mbDepot = depot;
+		mStreamOverride = streamOverride;
 		Title = Fmt.FileName(path);
 		var folder = Fmt.Folder(path);
-		Subtitle = depot ? $"{Workspace.Stream}/{folder}" : folder.Length > 0 ? folder : "workspace root";
+		var streamName = string.IsNullOrEmpty(streamOverride) ? Workspace.Stream : streamOverride;
+		Subtitle = depot ? $"{streamName}/{folder}" : folder.Length > 0 ? folder : "workspace root";
 		Kind = kind;
 		Label = label;
 		mLocalFile = null;
@@ -194,7 +197,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 				// that is missing from disk. A large one is saved to a file, which stays for Open to hand to an app.
 				var to = size is > 0 and <= kMaxInMemory ? "" : await Task.Run(() => NewTempPath(path));
 				var reply = await Workspace.Look<RevisionsDto>("files", "ws.read",
-					new { revisions = new[] { new { path, head = depot, change } }, to }, cancel);
+					new { stream = streamOverride ?? "", revisions = new[] { new { path, head = depot, change } }, to }, cancel);
 				var revision = reply.Revisions?.FirstOrDefault() ?? new RevisionDto(Gone: true);
 
 				if (request != mRequest)
@@ -338,7 +341,7 @@ public sealed partial class PreviewViewModel(WorkspaceViewModel workspace) : Vie
 	}
 
 	[RelayCommand]
-	private Task LoadAnyway() => LoadAsync(mPath, mbDepot, Kind, Label, ask: false, change: mChange);
+	private Task LoadAnyway() => LoadAsync(mPath, mbDepot, Kind, Label, ask: false, change: mChange, streamOverride: mStreamOverride);
 
 	[RelayCommand]
 	private void ToggleFit() => IsFit = !IsFit;

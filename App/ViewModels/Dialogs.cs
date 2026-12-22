@@ -63,8 +63,20 @@ public abstract partial class DialogViewModel(MainViewModel main) : ViewModelBas
 public sealed partial class ConnectDialogViewModel(MainViewModel main) : DialogViewModel(main)
 {
 	public override string Title => "Connect to a server";
-	public override string Subtitle => "Paste the token crumbd init or crumbd user token printed. It's stored in Crumb's credentials, never in Loaf.";
+	public override string Subtitle => UsePassword
+		? "Sign in with your username and password. The issued token is stored in Crumb's credentials, never in Loaf."
+		: "Paste the token crumbd init or crumbd user token printed. It's stored in Crumb's credentials, never in Loaf.";
 	public override string PrimaryText => "Connect";
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(Subtitle), nameof(UseToken))]
+	public partial bool UsePassword { get; set; }
+
+	public bool UseToken
+	{
+		get => !UsePassword;
+		set => UsePassword = !value;
+	}
 
 	[ObservableProperty]
 	public partial string Server { get; set; } = "localhost:2786";
@@ -72,15 +84,51 @@ public sealed partial class ConnectDialogViewModel(MainViewModel main) : DialogV
 	[ObservableProperty]
 	public partial string Token { get; set; } = "";
 
+	[ObservableProperty]
+	public partial string UserName { get; set; } = "";
+
+	[ObservableProperty]
+	public partial string Password { get; set; } = "";
+
 	protected override async Task<bool> RunAsync()
 	{
-		if (string.IsNullOrWhiteSpace(Server) || string.IsNullOrWhiteSpace(Token))
+		if (string.IsNullOrWhiteSpace(Server))
 		{
-			Error = "Both the server and a token are needed.";
+			Error = "A server address is needed.";
 			return false;
 		}
 
-		var login = await Main.Core.Call<LoginDto>(Sessions.App, "app.login", new { server = Server.Trim(), token = Token.Trim() });
+		LoginDto login;
+		if (UsePassword)
+		{
+			if (string.IsNullOrWhiteSpace(UserName) || string.IsNullOrEmpty(Password))
+			{
+				Error = "Both username and password are needed.";
+				return false;
+			}
+
+			login = await Main.Core.Call<LoginDto>(Sessions.App, "app.login", new
+			{
+				server = Server.Trim(),
+				user = UserName.Trim(),
+				password = Password,
+			});
+		}
+		else
+		{
+			if (string.IsNullOrWhiteSpace(Token))
+			{
+				Error = "A token is needed.";
+				return false;
+			}
+
+			login = await Main.Core.Call<LoginDto>(Sessions.App, "app.login", new
+			{
+				server = Server.Trim(),
+				token = Token.Trim(),
+			});
+		}
+
 		var node = Main.GetOrAddServer(login.Server);
 		node.HasToken = true;
 		node.User = login.User;
@@ -94,19 +142,25 @@ public sealed partial class ConnectDialogViewModel(MainViewModel main) : DialogV
 
 public sealed partial class NewWorkspaceDialogViewModel : DialogViewModel
 {
+	private readonly string mDefaultParent;
+	private bool mbNameEdited;
 	private bool mbRootEdited;
 
 	public NewWorkspaceDialogViewModel(MainViewModel main, string server, IEnumerable<string> streams) : base(main)
 	{
 		ServerAddress = server;
+		mDefaultParent = PickDefaultParent(main, server);
 		Streams = [.. streams];
 		Stream = Streams.FirstOrDefault() ?? "";
 		Name = SuggestName();
+		Root = SuggestRoot(Name);
+		mbNameEdited = false;
+		mbRootEdited = false;
 	}
 
 	public override string Title => "New workspace";
-	public override string Subtitle => $"Registers a workspace on {ServerAddress} and makes its folder here.";
-	public override string PrimaryText => "Create";
+	public override string Subtitle => $"Registers a workspace on {ServerAddress}, makes its folder here, and optionally syncs it.";
+	public override string PrimaryText => SyncAfterCreate ? "Create & sync" : "Create";
 
 	public string ServerAddress { get; }
 	public ObservableCollection<string> Streams { get; }
@@ -124,28 +178,91 @@ public sealed partial class NewWorkspaceDialogViewModel : DialogViewModel
 	[ObservableProperty]
 	public partial string LineEndings { get; set; } = "Native";
 
-	private string SuggestName()
+	[ObservableProperty]
+	public partial string ViewText { get; set; } = "...";
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(PrimaryText))]
+	public partial bool SyncAfterCreate { get; set; } = true;
+
+	private static string PickDefaultParent(MainViewModel main, string server)
 	{
-		var stream = Fmt.FileName(Stream).ToLowerInvariant();
-		var user = Environment.UserName.ToLowerInvariant().Replace(' ', '-');
-		return stream.Length > 0 ? $"{user}-{stream}" : user;
+		var existing = main.Servers
+			.FirstOrDefault(node => string.Equals(node.Address, server, StringComparison.OrdinalIgnoreCase))
+			?.Workspaces
+			.Select(node => Path.GetDirectoryName(node.Root))
+			.FirstOrDefault(parent => !string.IsNullOrWhiteSpace(parent));
+
+		return existing ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Crumb");
 	}
 
-	partial void OnStreamChanged(string value) => Name = SuggestName();
+	private static (string Depot, string StreamLeaf) ParseStream(string stream)
+	{
+		var trimmed = stream.Trim().TrimStart('/');
+		var parts = trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
+		return parts.Length switch
+		{
+			>= 2 => (parts[0], parts[1]),
+			1 => (parts[0], ""),
+			_ => ("", ""),
+		};
+	}
+
+	private string SuggestName()
+	{
+		var (depot, leaf) = ParseStream(Stream);
+		var user = Environment.UserName.ToLowerInvariant().Replace(' ', '-');
+
+		if (depot.Length == 0)
+		{
+			return user;
+		}
+
+		var slug = string.Equals(leaf, "Main", StringComparison.OrdinalIgnoreCase) || leaf.Length == 0
+			? depot.ToLowerInvariant()
+			: $"{depot}-{leaf}".ToLowerInvariant();
+		return $"{user}-{slug}";
+	}
+
+	private string SuggestRoot(string workspaceName)
+	{
+		var (depot, leaf) = ParseStream(Stream);
+		var folder = depot.Length > 0 && (string.Equals(leaf, "Main", StringComparison.OrdinalIgnoreCase) || leaf.Length == 0)
+			? depot
+			: workspaceName;
+		return Path.Combine(mDefaultParent, folder);
+	}
+
+	partial void OnStreamChanged(string value)
+	{
+		if (!mbNameEdited)
+		{
+			var suggested = SuggestName();
+			Name = suggested;
+			mbNameEdited = false;
+		}
+
+		if (!mbRootEdited)
+		{
+			Root = SuggestRoot(Name);
+			mbRootEdited = false;
+		}
+	}
 
 	partial void OnNameChanged(string value)
 	{
+		mbNameEdited = !string.Equals(value, SuggestName(), StringComparison.OrdinalIgnoreCase);
+
 		if (!mbRootEdited)
 		{
-			Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Crumb", value);
+			Root = SuggestRoot(value);
 			mbRootEdited = false;
 		}
 	}
 
 	partial void OnRootChanged(string value)
 	{
-		var suggested = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Crumb", Name);
-		mbRootEdited = !string.Equals(value, suggested, StringComparison.OrdinalIgnoreCase);
+		mbRootEdited = !string.Equals(value, SuggestRoot(Name), StringComparison.OrdinalIgnoreCase);
 	}
 
 	[RelayCommand]
@@ -172,17 +289,33 @@ public sealed partial class NewWorkspaceDialogViewModel : DialogViewModel
 			return false;
 		}
 
+		var viewLines = ViewText
+			.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+			.Select(line => line.Trim())
+			.Where(line => line.Length > 0)
+			.ToArray();
+
 		var created = await Main.Core.Call<CreatedWorkspaceDto>(Sessions.Server(ServerAddress), "server.createWorkspace", new
 		{
 			name = Name.Trim(),
 			stream = Stream,
 			root = Root.Trim(),
 			lineEndings = LineEndings,
+			view = viewLines.Length > 0 ? viewLines : ["..."],
 			host = Environment.MachineName,
 		});
 
-		Main.Toast("success", $"Workspace {Name} is ready", "Sync it to bring its files down.");
 		await Main.AddWorkspaceAsync(created.Root);
+
+		if (SyncAfterCreate && Main.Page is WorkspaceViewModel workspace)
+		{
+			Main.Toast("info", $"Workspace {Name} created", "Syncing files from head…");
+			_ = workspace.RunSyncAsync(null, force: false);
+		}
+		else
+		{
+			Main.Toast("success", $"Workspace {Name} is ready", "Sync it to bring its files down.");
+		}
 
 		return true;
 	}
@@ -207,24 +340,63 @@ public sealed class SyncPreviewRow(SyncFileDto file)
 	};
 }
 
-public sealed partial class SyncDialogViewModel(MainViewModel main, WorkspaceViewModel workspace) : DialogViewModel(main)
+public sealed partial class SyncDialogViewModel : DialogViewModel
 {
-	public WorkspaceViewModel Workspace { get; } = workspace;
-	public override string Title => "Sync";
-	public override string Subtitle => $"Bring {Workspace.Name} to the newest change of {Workspace.Stream}, or to an earlier one.";
-	public override string PrimaryText => ToHead ? "Sync to head" : $"Sync to @{ChangeText.Trim().TrimStart('@')}";
-	public override double Width => 560;
+	private readonly string[]? mScopePaths;
+	private readonly string mScopeLabel;
+
+	public SyncDialogViewModel(MainViewModel main, WorkspaceViewModel workspace, string[]? scopePaths = null, string? scopeLabel = null)
+		: base(main)
+	{
+		Workspace = workspace;
+		mScopePaths = scopePaths is { Length: > 0 } ? scopePaths : null;
+		mScopeLabel = scopeLabel ?? (mScopePaths is { Length: 1 } ? mScopePaths[0] : mScopePaths is { Length: > 1 } ? $"{mScopePaths.Length} selected items" : "");
+	}
+
+	public WorkspaceViewModel Workspace { get; }
+	public bool HasScope => mScopePaths is not null;
+	public string ScopeLabel => mScopeLabel;
+	public bool CanPickFileRevision => mScopePaths is { Length: 1 } && !mScopePaths[0].EndsWith("...", StringComparison.Ordinal);
+
+	public override string Title => HasScope ? "Get revision" : "Sync";
+	public override string Subtitle => HasScope
+		? $"Sync {mScopeLabel} in {Workspace.Name} to head, a specific changelist, a file revision, or remove it from the workspace."
+		: $"Bring {Workspace.Name} to the newest change of {Workspace.Stream}, or to an earlier one.";
+
+	public override string PrimaryText => TargetMode switch
+	{
+		"none" => "Remove from workspace",
+		"change" => $"Sync to @{ChangeText.Trim().TrimStart('@')}",
+		"rev" => $"Get #{RevisionText.Trim().TrimStart('#')}",
+		_ => KeepLocal ? "Flush to head" : "Sync to head",
+	};
+
+	public override bool IsDanger => TargetMode == "none" && !KeepLocal;
+	public override double Width => 580;
 
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(PrimaryText))]
-	public partial bool ToHead { get; set; } = true;
+	[NotifyPropertyChangedFor(nameof(PrimaryText), nameof(IsDanger), nameof(ToHead), nameof(ToChange), nameof(ToRevision), nameof(ToNone))]
+	public partial string TargetMode { get; set; } = "head";
+
+	public bool ToHead { get => TargetMode == "head"; set { if (value) TargetMode = "head"; } }
+	public bool ToChange { get => TargetMode == "change"; set { if (value) TargetMode = "change"; } }
+	public bool ToRevision { get => TargetMode == "rev"; set { if (value) TargetMode = "rev"; } }
+	public bool ToNone { get => TargetMode == "none"; set { if (value) TargetMode = "none"; } }
 
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(PrimaryText))]
 	public partial string ChangeText { get; set; } = "";
 
 	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(PrimaryText))]
+	public partial string RevisionText { get; set; } = "";
+
+	[ObservableProperty]
 	public partial bool Force { get; set; }
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(PrimaryText), nameof(IsDanger))]
+	public partial bool KeepLocal { get; set; }
 
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(HasPreview))]
@@ -234,19 +406,29 @@ public sealed partial class SyncDialogViewModel(MainViewModel main, WorkspaceVie
 
 	public ObservableCollection<SyncPreviewRow> PreviewRows { get; } = [];
 
-	private ulong? Target()
+	private (ulong? Change, ulong? Revision, bool None) ResolveTarget()
 	{
-		if (ToHead)
+		switch (TargetMode)
 		{
-			return null;
-		}
+			case "none":
+				return (null, null, true);
+			case "change":
+				if (ulong.TryParse(ChangeText.Trim().TrimStart('@'), out var change) && change > 0)
+				{
+					return (change, null, false);
+				}
 
-		if (ulong.TryParse(ChangeText.Trim().TrimStart('@'), out var change) && change > 0)
-		{
-			return change;
-		}
+				throw new CoreException("ws.sync", "Type a change number, such as 1204.", "None", [], []);
+			case "rev":
+				if (ulong.TryParse(RevisionText.Trim().TrimStart('#'), out var rev) && rev > 0)
+				{
+					return (null, rev, false);
+				}
 
-		throw new CoreException("ws.sync", "Type a change number, such as 1204.", "None", [], []);
+				throw new CoreException("ws.sync", "Type a file revision number, such as 3.", "None", [], []);
+			default:
+				return (null, null, false);
+		}
 	}
 
 	[RelayCommand]
@@ -257,7 +439,8 @@ public sealed partial class SyncDialogViewModel(MainViewModel main, WorkspaceVie
 
 		try
 		{
-			var result = await Workspace.SyncAsync(Target(), Force, preview: true);
+			var (change, revision, none) = ResolveTarget();
+			var result = await Workspace.SyncAsync(change, Force, preview: true, mScopePaths, allowMassDelete: false, none: none, keep: KeepLocal, revision: revision);
 			PreviewRows.Clear();
 
 			foreach (var file in (result.Files ?? []).Take(2000))
@@ -267,9 +450,10 @@ public sealed partial class SyncDialogViewModel(MainViewModel main, WorkspaceVie
 
 			var files = result.Files ?? [];
 			PreviewSummary = files.Count == 0
-				? $"Already at @{result.Target}. Nothing to do."
+				? (none ? "Nothing to remove." : $"Already at @{result.Target}. Nothing to do.")
 				: $"{files.Count(file => file.Action == "added")} to add, {files.Count(file => file.Action == "updated")} to update, " +
-				  $"{files.Count(file => file.Action == "deleted")} to delete, {files.Count(file => file.Action == "blocked")} blocked · target @{result.Target}";
+				  $"{files.Count(file => file.Action == "deleted")} to delete, {files.Count(file => file.Action == "blocked")} blocked" +
+				  (none ? " · #none" : $" · target @{result.Target}");
 		}
 		catch (CoreException exception)
 		{
@@ -283,9 +467,9 @@ public sealed partial class SyncDialogViewModel(MainViewModel main, WorkspaceVie
 
 	protected override async Task<bool> RunAsync()
 	{
-		var target = Target();
+		var (change, revision, none) = ResolveTarget();
 		Main.CloseDialog();
-		await Workspace.RunSyncAsync(target, Force);
+		await Workspace.RunSyncAsync(change, Force, mScopePaths, confirmed: false, none: none, keep: KeepLocal, revision: revision);
 
 		return true;
 	}
@@ -314,7 +498,8 @@ public sealed record ChangeChoice(string Change, string Title, bool IsNew = fals
 
 /// <summary>
 /// Asks which pending change files go into before they're opened, as P4V does when it checks out, adds, deletes or
-/// reconciles: the default change, a numbered one, or a new one described here. It offers the change last picked first.
+/// reconciles: the default change, a numbered one, or a new one described here. It offers the change last picked first, or
+/// the one the caller prefers.
 /// </summary>
 public sealed partial class ChooseChangeDialogViewModel : DialogViewModel
 {
@@ -322,7 +507,7 @@ public sealed partial class ChooseChangeDialogViewModel : DialogViewModel
 	private readonly Func<string, Task> mOpen;
 
 	public ChooseChangeDialogViewModel(MainViewModel main, WorkspaceViewModel workspace, string title, string message, string primary,
-		bool danger, Func<string, Task> open)
+		bool danger, Func<string, Task> open, string? prefer = null)
 		: base(main)
 	{
 		mWorkspace = workspace;
@@ -332,7 +517,7 @@ public sealed partial class ChooseChangeDialogViewModel : DialogViewModel
 		PrimaryText = primary;
 		IsDanger = danger;
 		Choices = [.. workspace.Changes.Targets.Select(target => new ChangeChoice(target.Change, target.Title)), new ChangeChoice("", "New pending change", IsNew: true)];
-		Selected = Choices.FirstOrDefault(choice => choice.Change == workspace.LastOpenChange) ?? Choices[0];
+		Selected = Choices.FirstOrDefault(choice => choice.Change == (prefer ?? workspace.LastOpenChange)) ?? Choices[0];
 	}
 
 	public override string Title { get; }
@@ -381,10 +566,11 @@ public sealed partial class ChooseChangeDialogViewModel : DialogViewModel
 	}
 }
 
-public sealed partial class PromptDialogViewModel(MainViewModel main, string title, string label, string initial, string primary, Func<string, Task> action, bool multiline = false)
+public sealed partial class PromptDialogViewModel(MainViewModel main, string title, string label, string initial, string primary, Func<string, Task> action, bool multiline = false, string subtitle = "")
 	: DialogViewModel(main)
 {
 	public override string Title { get; } = title;
+	public override string Subtitle { get; } = subtitle;
 	public string Label { get; } = label;
 	public override string PrimaryText { get; } = primary;
 	public bool IsMultiline { get; } = multiline;

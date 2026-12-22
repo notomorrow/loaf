@@ -83,6 +83,9 @@ JSONValue FileTypeToJson(const FileType& type)
 	object.Set("name", JSONValue(type.ToString()));
 	object.Set("binary", JSONValue(type.Base == EFileTypeBase::Binary));
 	object.Set("exclusive", JSONValue(type.HasFlag(EFileTypeFlags::Exclusive)));
+	object.Set("executable", JSONValue(type.HasFlag(EFileTypeFlags::Executable)));
+	object.Set("writable", JSONValue(type.HasFlag(EFileTypeFlags::Writable)));
+	object.Set("keepHead", JSONValue(type.KeepHead));
 
 	return JSONValue(std::move(object));
 }
@@ -215,6 +218,35 @@ JSONValue PendingChangeToJson(const PendingChangeRecord& record)
 	return JSONValue(std::move(object));
 }
 
+JSONValue ShelfToJson(const ShelfRecord& record)
+{
+	JSONObject object;
+	SetPendingChange(object, record.Change);
+	object.Set("user", JSONValue(record.OwnerName.View()));
+	object.Set("workspace", JSONValue(record.WorkspaceName.View()));
+	object.Set("stream", JSONValue(record.Stream.View()));
+	object.Set("time", JSONValue(record.Time));
+	object.Set("count", JSONValue(record.FileCount));
+	object.Set("bytes", JSONValue(record.TotalBytes));
+	object.Set("description", JSONValue(record.Description.View()));
+
+	return JSONValue(std::move(object));
+}
+
+JSONValue ShelvedFileToJson(const ShelvedFileRecord& record)
+{
+	JSONObject object;
+	object.Set("path", JSONValue(record.StreamPath.View()));
+	object.Set("action", JSONValue(ActionWord(record.Action)));
+	object.Set("base", JSONValue(ToNumber(record.BaseChange)));
+	object.Set("type", FileTypeToJson(record.Type));
+	object.Set("size", JSONValue(record.Size));
+	object.Set("moveSource", JSONValue(record.MoveSource.View()));
+	object.Set("moveTarget", JSONValue(record.MoveTarget.View()));
+
+	return JSONValue(std::move(object));
+}
+
 JSONValue WorkspaceRecordToJson(const WorkspaceRecord& record)
 {
 	JSONObject object;
@@ -266,6 +298,16 @@ JSONValue SyncResultToJson(const SyncFilesResult& result, uint64 had)
 	return JSONValue(std::move(object));
 }
 
+JSONValue UploadToJson(const UploadStats& stats)
+{
+	JSONObject object;
+	object.Set("chunks", JSONValue(stats.ChunksSent));
+	object.Set("raw", JSONValue(stats.RawBytes));
+	object.Set("wire", JSONValue(stats.WireBytes));
+
+	return JSONValue(std::move(object));
+}
+
 JSONValue SubmitResultToJson(const SubmitChangeResult& result)
 {
 	JSONArray files;
@@ -281,17 +323,12 @@ JSONValue SubmitResultToJson(const SubmitChangeResult& result)
 		files.PushBack(JSONValue(std::move(object)));
 	}
 
-	JSONObject upload;
-	upload.Set("chunks", JSONValue(result.Upload.ChunksSent));
-	upload.Set("raw", JSONValue(result.Upload.RawBytes));
-	upload.Set("wire", JSONValue(result.Upload.WireBytes));
-
 	JSONObject object;
 	object.Set("change", JSONValue(ToNumber(result.Change)));
 	object.Set("files", JSONValue(std::move(files)));
 	object.Set("unchanged", StringsToJson(Span<const String>(result.Unchanged.Data(), result.Unchanged.Size())));
 	object.Set("missingChunks", JSONValue(result.MissingChunks));
-	object.Set("upload", JSONValue(std::move(upload)));
+	object.Set("upload", UploadToJson(result.Upload));
 	object.Set("resumed", JSONValue(result.bResumed));
 
 	return JSONValue(std::move(object));

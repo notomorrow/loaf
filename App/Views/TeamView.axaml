@@ -7,12 +7,23 @@
              x:DataType="vm:TeamViewModel">
 
   <Grid RowDefinitions="Auto,Auto,*">
-    <Grid ColumnDefinitions="*,Auto" Margin="12,6,10,4">
-      <StackPanel Spacing="2">
+    <Grid ColumnDefinitions="*,220,Auto,Auto" ColumnSpacing="8" Margin="12,6,10,4">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
         <TextBlock Classes="h3" Text="Who's working on what" />
         <TextBlock Classes="caption faint" Text="{Binding Summary}" />
       </StackPanel>
-      <Button Grid.Column="1" Classes="tool" Command="{Binding RefreshCommand}">
+      <TextBox Grid.Column="1" Text="{Binding Filter}" Watermark="Filter user, file, or CL…" VerticalAlignment="Center">
+        <TextBox.InnerLeftContent>
+          <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="8,0,0,0" />
+        </TextBox.InnerLeftContent>
+      </TextBox>
+      <ToggleButton Grid.Column="2" Classes="tool" IsChecked="{Binding LockedOnly}" VerticalAlignment="Center" ToolTip.Tip="Show only locked files">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock Classes="icon" Text="&#xE72E;" FontSize="11" />
+          <TextBlock Text="Locked only" />
+        </StackPanel>
+      </ToggleButton>
+      <Button Grid.Column="3" Classes="tool" Command="{Binding RefreshCommand}" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" /></StackPanel>
       </Button>
     </Grid>
@@ -27,7 +38,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TeamMember">
-              <Border Classes="card" Width="340" Margin="4" Padding="12,10" s:Ui.Reveal="True">
+              <Border Classes="card" Width="360" Margin="4" Padding="12,10" s:Ui.Reveal="True">
                 <StackPanel Spacing="8">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                     <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Avatar}">
@@ -44,16 +55,25 @@
                     </StackPanel>
                     <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding Summary}" VerticalAlignment="Center" />
                   </Grid>
+                  <TextBlock Classes="caption muted" Text="{Binding PendingSummary}" IsVisible="{Binding HasPendingSummary}"
+                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PendingSummary}" />
                   <ItemsControl ItemsSource="{Binding Files}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="vm:TeamFile">
-                        <Grid ColumnDefinitions="64,*,Auto" Height="22" ToolTip.Tip="{Binding Path}">
+                        <Grid ColumnDefinitions="64,*,Auto" Height="24" ToolTip.Tip="{Binding Tooltip}">
                           <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
-                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Classes="caption faint" Text="{Binding Change}" VerticalAlignment="Center" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="2" Classes="icon k-lock" Text="&#xE72E;" FontSize="11" IsVisible="{Binding IsLocked}" ToolTip.Tip="Locked" />
+                          <Button Grid.Column="1" Classes="tool" Padding="4,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Command="{Binding $parent[UserControl].((vm:TeamViewModel)DataContext).InspectFileCommand}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                              <TextBlock Classes="caption faint" Text="{Binding Change}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                          <Button Grid.Column="2" Classes="ghost icon" Width="22" Height="22" IsVisible="{Binding IsLocked}"
+                                  ToolTip.Tip="Locked — click to break lock (force unlock)"
+                                  Command="{Binding $parent[UserControl].((vm:TeamViewModel)DataContext).BreakLockCommand}" CommandParameter="{Binding}">
+                            <TextBlock Classes="icon k-lock" Text="&#xE72E;" FontSize="11" />
+                          </Button>
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -69,7 +89,7 @@
         <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
           <TextBlock Classes="icon muted" Text="&#xE716;" FontSize="22" />
         </Border>
-        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Nobody has anything open in this stream." />
+        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="No matching opened files in this stream." />
       </StackPanel>
     </Panel>
   </Grid>

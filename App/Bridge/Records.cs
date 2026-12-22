@@ -3,7 +3,13 @@ namespace Loaf.Bridge;
 // The shapes of loafcore's event data, as Source/LoafJson.cpp writes them. Every property has a default, so a field a
 // newer or older loafcore leaves out reads as empty rather than failing.
 
-public sealed record FileTypeDto(string Name = "Text", bool Binary = false, bool Exclusive = false);
+public sealed record FileTypeDto(
+	string Name = "Text",
+	bool Binary = false,
+	bool Exclusive = false,
+	bool Executable = false,
+	bool Writable = false,
+	uint KeepHead = 0);
 
 public sealed record HaveDto(ulong Change = 0, FileTypeDto? Type = null, ulong Size = 0);
 
@@ -78,7 +84,8 @@ public sealed record FileRecordDto(
 	string Action = "",
 	FileTypeDto? Type = null,
 	ulong Size = 0,
-	string ContentId = "");
+	string ContentId = "",
+	string MoveSource = "");
 
 public sealed record DescribeDto(ChangeDto? Change = null, List<FileRecordDto>? Files = null);
 
@@ -118,7 +125,7 @@ public sealed record OpenedRecordDto(
 	string Refusal = "None",
 	string Detail = "");
 
-public sealed record OpenedListDto(List<OpenedRecordDto>? Files = null);
+public sealed record OpenedListDto(List<OpenedRecordDto>? Files = null, List<PendingChangeDto>? Changes = null);
 
 public sealed record OpeningDto(int Opened = 0, List<OpenedRecordDto>? Refused = null, int Skipped = 0);
 
@@ -152,6 +159,52 @@ public sealed record SubmitDto(
 	UploadDto? Upload = null,
 	bool Resumed = false);
 
+/// <summary>A pending change's files kept on the server. It is mine when this user owns it, and here when its change is
+/// this workspace's.</summary>
+public sealed record ShelfDto(
+	string Change = "",
+	ulong Pending = 0,
+	string User = "",
+	string Workspace = "",
+	string Stream = "",
+	ulong Time = 0,
+	int Count = 0,
+	ulong Bytes = 0,
+	string Description = "",
+	bool Mine = false,
+	bool Here = false);
+
+public sealed record ShelvesDto(List<ShelfDto>? Shelves = null);
+
+public sealed record ShelvedFileDto(
+	string Path = "",
+	string Action = "",
+	ulong Base = 0,
+	FileTypeDto? Type = null,
+	ulong Size = 0,
+	string MoveSource = "",
+	string MoveTarget = "");
+
+public sealed record ShelfFilesDto(ShelfDto? Shelf = null, List<ShelvedFileDto>? Files = null);
+
+public sealed record ShelveDto(string Shelf = "", bool Created = false, int Shelved = 0, int Reverted = 0, UploadDto? Upload = null);
+
+/// <summary>A file unshelve left alone, and what forcing it would do: resolve, replace, discard, or nothing when it would
+/// be refused again.</summary>
+public sealed record UnshelveRefusalDto(string Path = "", string Detail = "", string Force = "");
+
+/// <summary>What an unshelve did, or, when InTheWay has files, that it did nothing, since it would have replaced those on
+/// disk, which nothing has opened.</summary>
+public sealed record UnshelveDto(
+	int Opened = 0,
+	int NeedsResolve = 0,
+	List<UnshelveRefusalDto>? Refused = null,
+	List<string>? InTheWay = null);
+
+public sealed record DeleteShelfDto(bool Deleted = false, int Removed = 0, int Remaining = 0);
+
+public sealed record SubmitShelfDto(ulong Change = 0, int Count = 0);
+
 public sealed record ReconcilePlanDto(string Path = "", string Action = "", FileTypeDto? Type = null, string MoveSource = "", string MoveTarget = "");
 
 public sealed record ReconcileDto(List<ReconcilePlanDto>? Planned = null, int Opened = 0, List<OpenedRecordDto>? Refused = null, int Skipped = 0, bool Preview = false);
@@ -163,7 +216,8 @@ public sealed record ResolvedDto(
 	ulong Base = 0,
 	ulong Theirs = 0,
 	int Conflicts = 0,
-	string Detail = "");
+	string Detail = "",
+	string Shelf = "");
 
 public sealed record ResolveDto(List<ResolvedDto>? Files = null);
 
@@ -207,3 +261,52 @@ public sealed record CreatedDepotDto(bool Created = false, string MainStream = "
 public sealed record DepotFileDto(string Path = "", ulong Change = 0, string Action = "", FileTypeDto? Type = null, ulong Size = 0, ulong Have = 0);
 
 public sealed record DepotListingDto(ulong Change = 0, string Stream = "", List<DepotFileDto>? Files = null, ulong Had = 0);
+
+public sealed record MergeToolDto(string Pattern = "", string Command = "");
+
+public sealed record WorkspaceInfoDto(
+	string Root = "",
+	string Name = "",
+	string Server = "",
+	string Stream = "",
+	ulong BaseChange = 0,
+	string LineEndings = "Native",
+	List<string>? View = null,
+	string IgnorePath = "",
+	ulong CacheBytes = 0,
+	List<MergeToolDto>? MergeTools = null);
+
+public sealed record CacheClearDto(ulong ClearedBytes = 0, ulong RemovedFiles = 0);
+
+public sealed record VerifyIssueDto(string Path = "", string Issue = "", string Detail = "");
+
+public sealed record VerifyDto(ulong Checked = 0, List<VerifyIssueDto>? Issues = null);
+
+public sealed record UndoFileDto(string Path = "", string Action = "", string Detail = "", bool Opened = false);
+
+public sealed record UndoDto(ulong Change = 0, List<UndoFileDto>? Files = null);
+
+public sealed record AnnotatedLineDto(uint Line = 0, ulong Change = 0, string User = "", ulong Time = 0, string Summary = "", string Text = "");
+
+public sealed record AnnotateDto(string Path = "", ulong AtChange = 0, bool Binary = false, List<AnnotatedLineDto>? Lines = null);
+
+public sealed record StreamDto(string Root = "", string Depot = "", string Name = "", string Parent = "", ulong CreatedChange = 0, bool Closed = false);
+
+public sealed record StreamListDto(List<StreamDto>? Streams = null);
+
+public sealed record CreatedStreamDto(StreamDto? Stream = null, ulong Change = 0, ulong FileCount = 0);
+
+public sealed record StreamMergeEntryDto(
+	string Path = "",
+	string Action = "",
+	ulong SourceChange = 0,
+	ulong TargetChange = 0,
+	string Detail = "",
+	bool Conflict = false,
+	bool Opened = false);
+
+public sealed record StreamMergeDto(
+	string SourceStream = "",
+	ulong SourceChange = 0,
+	bool Preview = false,
+	List<StreamMergeEntryDto>? Entries = null);

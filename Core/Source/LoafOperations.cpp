@@ -4,6 +4,7 @@
 #include "LoafRuntime.hpp"
 
 #include <Core/Reflection/Enum.hpp>
+#include <Crumb/Client/PendingChanges.hpp>
 
 namespace CR::Loaf {
 
@@ -68,6 +69,7 @@ const OperationEntry* FindOperation(StringView name)
 	FindIn(GetServerOperations(), name, entry);
 	FindIn(GetWorkspaceOperations(), name, entry);
 	FindIn(GetHistoryOperations(), name, entry);
+	FindIn(GetShelfOperations(), name, entry);
 
 	return entry;
 }
@@ -144,6 +146,34 @@ JSONValue MakeFailedEvent(uint64 id, StringView op, String message, EErrorCode c
 RemoteError MakeCancelledError()
 {
 	return RemoteError(Error(String("Cancelled; running it again finishes the job")));
+}
+
+Workspace& GetWorkspace(OperationContext& context)
+{
+	return context.pSession->GetWorkspace();
+}
+
+TransferOptions MakeTransfer(OperationContext& context)
+{
+	TransferOptions options;
+	options.MaxConnections = GetWorkspace(context).GetConfig().TransferConnections;
+	options.pTasks = &context.pRuntime->GetTasks();
+
+	return options;
+}
+
+ClientResult<PendingChangeId> ReadPendingChange(OperationContext& context, StringView name)
+{
+	const String text = context.Arg(name).ToString();
+
+	if (text.IsEmpty())
+	{
+		return kDefaultPendingChange;
+	}
+
+	CR_TRY_ASSIGN(const PendingChangeId change, ParsePendingChangeId(text.View()));
+
+	return change;
 }
 
 } // namespace CR::Loaf

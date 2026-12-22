@@ -35,6 +35,7 @@
     <Panel Grid.Row="1">
       <v:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ShowsDiff}" />
       <v:PreviewView DataContext="{Binding Preview}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ShowsPreview}" />
+      <v:AnnotateView DataContext="{Binding Annotate}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ShowsAnnotate}" />
 
       <StackPanel IsVisible="{Binding !IsInspectorOpen}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Margin="32" MaxWidth="360">
         <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">

@@ -35,6 +35,24 @@ public sealed class LoafSettings
 
 	/// <summary>Optional path to the Antigravity CLI executable (agy). Empty searches PATH.</summary>
 	public string AgyPath { get; set; } = "";
+
+	/// <summary>Optional external diff command template (supports $base and $other). Empty uses built-in compare window.</summary>
+	public string ExternalDiffTool { get; set; } = "";
+
+	/// <summary>Optional external 3-way merge command template (supports $base, $yours, $theirs, $merged). Empty uses built-in merge window.</summary>
+	public string ExternalMergeTool { get; set; } = "";
+
+	/// <summary>Optional external text editor command template (supports $file). Empty uses OS default app.</summary>
+	public string ExternalEditor { get; set; } = "";
+
+	/// <summary>When to show the pending changelist picker on checkout/add/delete: always, when-numbered, or never.</summary>
+	public string PromptForChangeOnOpen { get; set; } = "always";
+
+	/// <summary>What double-clicking a file in the Workspace or Depot tree does: preview, open, or diff.</summary>
+	public string DefaultTreeDoubleClick { get; set; } = "preview";
+
+	/// <summary>Whether reverting files prompts for confirmation and options.</summary>
+	public bool ConfirmRevert { get; set; } = true;
 }
 
 /// <summary>Reads and writes Loaf.json beside Crumb's Credentials.txt, replacing it in one step.</summary>

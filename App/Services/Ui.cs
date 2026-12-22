@@ -127,6 +127,22 @@ public static class Fmt
 
 	public static string Full(ulong seconds) => seconds == 0 ? "" : FromUnix(seconds).ToString("ddd d MMM yyyy, HH:mm", CultureInfo.CurrentCulture);
 
+	public static string Files(int count) => count == 1 ? "1 file" : $"{count:N0} files";
+
+	/// <summary>Files by name for a sentence, the first few of them when there are many.</summary>
+	public static string Names(IReadOnlyList<string> paths)
+	{
+		const int kNamed = 3;
+		var names = paths.Take(paths.Count > kNamed + 1 ? kNamed : paths.Count).Select(FileName).ToList();
+
+		if (names.Count < paths.Count)
+		{
+			names.Add($"{paths.Count - names.Count:N0} more files");
+		}
+
+		return names.Count == 1 ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
+	}
+
 	public static string FirstLine(string text)
 	{
 		var end = text.IndexOf('\n');

@@ -3,6 +3,7 @@
         xmlns:vm="using:Loaf.ViewModels"
         xmlns:v="using:Loaf.Views"
         xmlns:s="using:Loaf.Services"
+        xmlns:b="using:Loaf.Bridge"
         x:Class="Loaf.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Loaf"
@@ -25,6 +26,7 @@
     <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
     <KeyBinding Gesture="Ctrl+R" Command="{Binding RefreshCommand}" />
     <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SyncCommand}" />
+    <KeyBinding Gesture="Ctrl+G" Command="{Binding GoToChangeCommand}" />
     <KeyBinding Gesture="Ctrl+Shift+L" Command="{Binding ToggleThemeCommand}" />
     <KeyBinding Gesture="Ctrl+OemTilde" Command="{Binding ToggleLogCommand}" />
     <KeyBinding Gesture="Ctrl+Shift+B" Command="{Binding ToggleSidebarCommand}" />
@@ -39,13 +41,25 @@
 
     <DataTemplate DataType="vm:ConnectDialogViewModel">
       <StackPanel Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <RadioButton GroupName="auth" Content="Token" IsChecked="{Binding UseToken}" />
+          <RadioButton GroupName="auth" Content="Username &amp; password" IsChecked="{Binding UsePassword}" />
+        </StackPanel>
         <StackPanel Spacing="5">
           <TextBlock Classes="caption muted" Text="Server" />
           <TextBox Text="{Binding Server}" Watermark="host:port" />
         </StackPanel>
-        <StackPanel Spacing="5">
+        <StackPanel Spacing="5" IsVisible="{Binding UseToken}">
           <TextBlock Classes="caption muted" Text="Token" />
           <TextBox Text="{Binding Token}" PasswordChar="•" RevealPassword="False" Watermark="Paste a token" />
+        </StackPanel>
+        <StackPanel Spacing="5" IsVisible="{Binding UsePassword}">
+          <TextBlock Classes="caption muted" Text="Username" />
+          <TextBox Text="{Binding UserName}" Watermark="Your Crumb username" />
+        </StackPanel>
+        <StackPanel Spacing="5" IsVisible="{Binding UsePassword}">
+          <TextBlock Classes="caption muted" Text="Password" />
+          <TextBox Text="{Binding Password}" PasswordChar="•" RevealPassword="False" Watermark="Password" />
         </StackPanel>
       </StackPanel>
     </DataTemplate>
@@ -71,18 +85,31 @@
           <TextBlock Classes="caption muted" Text="Line endings for text files" />
           <ComboBox ItemsSource="{Binding LineEndingChoices}" SelectedItem="{Binding LineEndings}" Width="160" />
         </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Classes="caption muted" Text="Workspace view rules (one per line, prefix with - to exclude)" />
+          <TextBox Text="{Binding ViewText}" AcceptsReturn="True" MinHeight="64" MaxHeight="120" FontFamily="{StaticResource LoafMono}" />
+        </StackPanel>
+        <CheckBox IsChecked="{Binding SyncAfterCreate}" Content="Sync to head after creating" />
       </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="vm:SyncDialogViewModel">
       <StackPanel Spacing="12">
-        <StackPanel Orientation="Horizontal" Spacing="18">
-          <RadioButton GroupName="target" Content="Head" IsChecked="{Binding ToHead}" />
-          <RadioButton GroupName="target" Content="A change" IsChecked="{Binding !ToHead}" />
-          <TextBox Width="120" Watermark="1204" Text="{Binding ChangeText}" IsEnabled="{Binding !ToHead}" />
+        <StackPanel Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <RadioButton GroupName="target" Content="Head" IsChecked="{Binding ToHead}" />
+            <RadioButton GroupName="target" Content="Change @" IsChecked="{Binding ToChange}" />
+            <TextBox Width="104" Watermark="1204" Text="{Binding ChangeText}" IsEnabled="{Binding ToChange}" />
+            <RadioButton GroupName="target" Content="File rev #" IsChecked="{Binding ToRevision}" IsVisible="{Binding CanPickFileRevision}" />
+            <TextBox Width="76" Watermark="3" Text="{Binding RevisionText}" IsEnabled="{Binding ToRevision}" IsVisible="{Binding CanPickFileRevision}" />
+          </StackPanel>
+          <RadioButton GroupName="target" Content="Remove from workspace (#none)" IsChecked="{Binding ToNone}" />
         </StackPanel>
-        <CheckBox IsChecked="{Binding Force}">
-          <TextBlock TextWrapping="Wrap" Text="Force: replace hijacked files and untracked files in the way" />
+        <CheckBox IsChecked="{Binding Force}" IsEnabled="{Binding !KeepLocal}">
+          <TextBlock TextWrapping="Wrap" Text="Force (-f): re-download even unchanged files and replace hijacked/untracked files in the way" />
+        </CheckBox>
+        <CheckBox IsChecked="{Binding KeepLocal}">
+          <TextBlock TextWrapping="Wrap" Text="Flush / keep local files (-k): update workspace have state without modifying files on disk" />
         </CheckBox>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
           <Button Classes="subtle" Command="{Binding PreviewCommand}">
@@ -93,7 +120,7 @@
           </Button>
           <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding PreviewSummary}" />
         </Grid>
-        <Border Classes="pane" Height="220" IsVisible="{Binding HasPreview}" Background="{DynamicResource LoafCode}">
+        <Border Classes="pane" Height="200" IsVisible="{Binding HasPreview}" Background="{DynamicResource LoafCode}">
           <ListBox Classes="rows" ItemsSource="{Binding PreviewRows}">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:SyncPreviewRow">
@@ -101,6 +128,259 @@
                   <v:StatePill s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
                   <TextBlock Grid.Column="1" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:MoveDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="From" />
+          <TextBox Text="{Binding Source}" IsReadOnly="True" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="To" />
+          <TextBox Text="{Binding Target}" Watermark="New path in stream" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Pending changelist" />
+          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChange}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="vm:ChangeChoice">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <CheckBox IsChecked="{Binding KeepLocal}" Content="Files were already moved on disk (-k: link without moving files)" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:ReconcileDialogViewModel">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Classes="caption muted" Text="{Binding Summary}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Classes="tool" Content="All" Command="{Binding SelectAllCommand}" />
+            <Button Classes="tool" Content="None" Command="{Binding SelectNoneCommand}" />
+            <Button Classes="tool" Content="Ignore untracked" Command="{Binding IgnoreSelectedUntrackedCommand}" />
+            <Button Classes="tool" Content="Delete untracked" Command="{Binding DeleteSelectedUntrackedCommand}" />
+            <Button Classes="tool" Content="Restore hijacked" Command="{Binding RestoreSelectedHijackedCommand}" />
+          </StackPanel>
+        </Grid>
+        <Border Classes="pane" Height="240" Background="{DynamicResource LoafCode}">
+          <ListBox Classes="rows" ItemsSource="{Binding Rows}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:ReconcileRowViewModel">
+                <Grid ColumnDefinitions="Auto,84,*,Auto" ColumnSpacing="8" Height="26">
+                  <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" />
+                  <v:StatePill Grid.Column="1" s:Ui.Kind="{Binding Kind}" Text="{Binding Label}" HorizontalAlignment="Left" />
+                  <TextBlock Grid.Column="2" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="3" Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" Margin="6,0,4,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <StackPanel Spacing="6" IsVisible="{Binding HasRows}">
+          <TextBlock Classes="caption muted" Text="Open selected files in pending changelist" />
+          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChange}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="vm:ChangeChoice">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Text="{Binding NewDescription}" Watermark="Describe the new pending change…" AcceptsReturn="True" MinHeight="50" IsVisible="{Binding IsNewChange}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:FileTypeDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="18">
+          <RadioButton GroupName="ftype" Content="Text" IsChecked="{Binding IsText}" />
+          <RadioButton GroupName="ftype" Content="Binary" IsChecked="{Binding IsBinary}" />
+        </StackPanel>
+        <StackPanel Spacing="6">
+          <CheckBox IsChecked="{Binding Exclusive}" Content="Exclusive (+Exclusive: only one user can edit at a time)" />
+          <CheckBox IsChecked="{Binding Executable}" Content="Executable (+Executable: preserve execute bit)" />
+          <CheckBox IsChecked="{Binding Writable}" Content="Writable (+Writable: keep file writable on disk)" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Keep only newest N revisions on server (0 = keep all)" />
+          <TextBox Text="{Binding KeepHead}" Width="120" HorizontalAlignment="Left" />
+        </StackPanel>
+        <TextBlock Classes="mono caption muted" Text="{Binding TypePreview, StringFormat='Resulting type: {0}'}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:RevertDialogViewModel">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" LineHeight="20" />
+        <CheckBox IsChecked="{Binding DeleteAdded}" IsVisible="{Binding HasAdds}"
+                  Content="Delete newly added files from disk (-w)" />
+        <CheckBox IsChecked="{Binding KeepLocal}" IsVisible="{Binding HasEdits}"
+                  Content="Keep local edits on disk (-k: clear opened state only)" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:GoToChangeDialogViewModel">
+      <StackPanel Spacing="5">
+        <TextBlock Classes="caption muted" Text="Changelist number" />
+        <TextBox Text="{Binding ChangeText}" Watermark="e.g. 1204 or @1204" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:RollbackDialogViewModel">
+      <StackPanel Spacing="10">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Stage rollback in pending changelist" />
+          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChange}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="vm:ChangeChoice">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <TextBox Text="{Binding NewDescription}" AcceptsReturn="True" MinHeight="56" IsVisible="{Binding IsNewChange}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:WorkspaceSettingsDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Workspace view rules (one per line; prefix with - to exclude)" />
+          <TextBox Text="{Binding ViewText}" AcceptsReturn="True" MinHeight="80" MaxHeight="140" FontFamily="{StaticResource LoafMono}" />
+        </StackPanel>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="caption muted" Text="Line endings" />
+            <ComboBox ItemsSource="{Binding LineEndingChoices}" SelectedItem="{Binding LineEndings}" Width="140" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Classes="caption muted" Text="Stream (switch workspace stream &amp; sync)" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <ComboBox ItemsSource="{Binding AvailableStreams}" SelectedItem="{Binding SelectedStream}" HorizontalAlignment="Stretch" />
+              <Button Grid.Column="1" Classes="subtle" Content="Switch stream" Command="{Binding SwitchStreamCommand}" />
+            </Grid>
+          </StackPanel>
+        </Grid>
+        <Border Background="{DynamicResource LoafHover}" CornerRadius="{StaticResource LoafRadius}" Padding="10,8">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Classes="caption muted" Text="{Binding CacheText, StringFormat='Local chunk cache: {0}'}" />
+              <TextBlock Classes="caption faint" Text="{Binding VerifySummary}" IsVisible="{Binding VerifySummary, Converter={x:Static s:IsSetConverter.Instance}}" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="subtle" Content="Clear cache" Command="{Binding ClearCacheCommand}" />
+            <Button Grid.Column="2" Classes="subtle" Content="Edit .crumbignore" Command="{Binding OpenIgnoreFileCommand}" />
+            <Button Grid.Column="3" Classes="subtle" Content="Verify files" Command="{Binding VerifyWorkspaceCommand}" />
+          </Grid>
+        </Border>
+        <Border Classes="pane" Height="110" IsVisible="{Binding HasVerifyIssues}" Background="{DynamicResource LoafCode}">
+          <ListBox Classes="rows" ItemsSource="{Binding VerifyIssues}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="b:VerifyIssueDto">
+                <Grid ColumnDefinitions="80,*,Auto" Height="22" ColumnSpacing="8">
+                  <TextBlock Classes="mono k-error" FontSize="11.5" Text="{Binding Issue}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:PreferencesDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Pending changelist prompt on checkout / add / delete" />
+          <ComboBox ItemsSource="{Binding PromptModes}" SelectedItem="{Binding SelectedPromptMode}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Double-clicking a file in Workspace or Depot tree" />
+          <ComboBox ItemsSource="{Binding DoubleClickModes}" SelectedItem="{Binding SelectedDoubleClick}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <CheckBox IsChecked="{Binding ConfirmRevert}" Content="Ask for confirmation &amp; options before reverting files" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="External diff tool command (optional, uses $base $other)" />
+          <TextBox Text="{Binding ExternalDiffTool}" Watermark="e.g. code --diff &quot;$base&quot; &quot;$other&quot; (blank = built-in)" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="External merge tool command (optional, uses $base $yours $theirs $merged)" />
+          <TextBox Text="{Binding ExternalMergeTool}" Watermark="Leave blank for built-in 3-way merge" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="External editor command (optional, uses $file)" />
+          <TextBox Text="{Binding ExternalEditor}" Watermark="Leave blank for OS default application" />
+        </StackPanel>
+        <Button Classes="subtle" HorizontalAlignment="Left" Content="AI changelist description settings…" Command="{Binding OpenAiSettingsCommand}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:CreateStreamDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Branch from parent stream" />
+          <ComboBox ItemsSource="{Binding ParentStreams}" SelectedItem="{Binding ParentStream}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="New stream name (or full //Depot/Stream)" />
+          <TextBox Text="{Binding NewStreamName}" Watermark="e.g. Dev or Release-1.0" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Branch at changelist (optional, blank = head)" />
+          <TextBox Text="{Binding AtChangeText}" Watermark="e.g. @1204" Width="160" HorizontalAlignment="Left" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Description (optional)" />
+          <TextBox Text="{Binding Description}" Watermark="Why this stream is being created" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:MergeStreamDialogViewModel">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,140" ColumnSpacing="10">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="caption muted" Text="Source stream" />
+            <ComboBox ItemsSource="{Binding SourceStreams}" SelectedItem="{Binding SelectedSource}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Classes="caption muted" Text="Up to change" />
+            <TextBox Text="{Binding AtChangeText}" Watermark="head" />
+          </StackPanel>
+        </Grid>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Stage merged files in pending changelist" />
+          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChange}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="vm:ChangeChoice">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Text="{Binding NewDescription}" Watermark="Description for new merge CL…" IsVisible="{Binding IsNewChange}" />
+        </StackPanel>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <Button Classes="subtle" Content="Preview merge" Command="{Binding PreviewCommand}" />
+          <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding PreviewSummary}" />
+        </Grid>
+        <Border Classes="pane" Height="160" IsVisible="{Binding HasPreview}" Background="{DynamicResource LoafCode}">
+          <ListBox Classes="rows" ItemsSource="{Binding PreviewEntries}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="b:StreamMergeEntryDto">
+                <Grid ColumnDefinitions="84,*,Auto" Height="22" ColumnSpacing="8">
+                  <TextBlock Classes="mono k-accent" FontSize="11.5" Text="{Binding Action}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding Detail}" VerticalAlignment="Center" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -198,13 +478,38 @@
                     <Button Classes="ghost icon" Width="24" Height="24" Command="{Binding Main.GoHomeCommand}" ToolTip.Tip="All workspaces (Alt+Home)">
                       <TextBlock Classes="icon" Text="&#xE72B;" FontSize="11" />
                     </Button>
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <Border Classes="chip" VerticalAlignment="Center">
+                    <Button Classes="tool" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="Switch workspace">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Classes="icon faint" Text="&#xE70D;" FontSize="9" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                          <StackPanel Spacing="4" MinWidth="220">
+                            <TextBlock Classes="section" Text="WORKSPACES" Margin="4,2" />
+                            <ItemsControl ItemsSource="{Binding Main.AllWorkspaces}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:WorkspaceNode">
+                                  <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                          Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}">
+                                    <StackPanel>
+                                      <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
+                                      <TextBlock Classes="caption faint" Text="{Binding Stream}" />
+                                    </StackPanel>
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
+                    <Button Classes="tool" Padding="6,1" VerticalAlignment="Center" Command="{Binding OpenWorkspaceSettingsCommand}" ToolTip.Tip="Workspace settings, view rules, verify, and switch stream">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <TextBlock Classes="icon muted" Text="&#xE8AB;" FontSize="11" />
                         <TextBlock Classes="caption muted" Text="{Binding Stream}" FontWeight="Medium" />
                       </StackPanel>
-                    </Border>
+                    </Button>
                     <Border Classes="chip" VerticalAlignment="Center" ToolTip.Tip="The change the workspace was last synced to">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <TextBlock Classes="icon muted" Text="&#xE896;" FontSize="11" />
@@ -255,6 +560,9 @@
             </Button>
             <Button Classes="ghost icon" ToolTip.Tip="Refresh (F5)" Command="{Binding RefreshCommand}">
               <TextBlock Classes="icon" Text="&#xE72C;" />
+            </Button>
+            <Button Classes="ghost icon" ToolTip.Tip="Preferences" Command="{Binding OpenPreferencesCommand}">
+              <TextBlock Classes="icon" Text="&#xE713;" FontSize="13" />
             </Button>
             <Button Classes="ghost icon" ToolTip.Tip="Switch theme (Ctrl+Shift+L)" Command="{Binding ToggleThemeCommand}">
               <Panel>
@@ -368,19 +676,26 @@
       <Border Grid.Row="1" Height="200" Background="{DynamicResource LoafSurface}" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0"
               ClipToBounds="True" IsVisible="{Binding IsLogOpen}" s:Ui.Reveal="True">
         <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="10,2,4,0">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="4" Margin="10,2,4,0">
             <TextBlock Classes="h3" Text="Activity" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Classes="caption faint" Margin="10,0" VerticalAlignment="Center"
                        Text="What each operation printed, as the crumb command prints it" />
-            <Button Grid.Column="2" Classes="tool" Content="Clear" Command="{Binding ClearLogCommand}" />
-            <Button Grid.Column="3" Classes="ghost icon" Width="24" Height="24" Command="{Binding ToggleLogCommand}">
+            <ToggleButton Grid.Column="2" Classes="tool" Content="Errors only" IsChecked="{Binding LogErrorsOnly}" />
+            <Button Grid.Column="3" Classes="tool" Content="Copy all" Command="{Binding CopyAllLogCommand}" />
+            <Button Grid.Column="4" Classes="tool" Content="Clear" Command="{Binding ClearLogCommand}" />
+            <Button Grid.Column="5" Classes="ghost icon" Width="24" Height="24" Command="{Binding ToggleLogCommand}">
               <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" />
             </Button>
           </Grid>
-          <ListBox Grid.Row="1" Classes="plain" ItemsSource="{Binding Log}" Background="Transparent" Padding="6,0,6,4" s:Ui.FollowTail="True">
+          <ListBox Grid.Row="1" Classes="plain" ItemsSource="{Binding FilteredLog}" Background="Transparent" Padding="6,0,6,4" s:Ui.FollowTail="True">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:LogLineViewModel">
-                <Grid ColumnDefinitions="64,110,Auto,*" Height="20">
+                <Grid ColumnDefinitions="64,110,Auto,*" Height="20" Background="Transparent">
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Copy line" Click="OnCopyLogLine" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
                   <TextBlock Classes="mono faint" FontSize="11.5" Text="{Binding Time}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" Classes="mono" FontSize="11.5" s:Ui.Kind="{Binding Kind}" Text="{Binding State}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Classes="mono" FontSize="11.5" Text="{Binding Path}" VerticalAlignment="Center" />

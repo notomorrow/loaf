@@ -9,24 +9,45 @@
   <!-- The changes and the one picked, side by side or, when the panel leaves too little room for that, one above the
        other. The view's code sets the grid up for either. -->
   <Grid Name="Layout">
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
       <StackPanel Margin="8,6,8,4" Spacing="4">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
           <TextBlock Classes="h3" Text="{Binding Heading}" ToolTip.Tip="{Binding PathFilter}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           <TextBlock Grid.Column="1" Classes="caption faint" Text="{Binding AwayText}" IsVisible="{Binding HasAway}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                      ToolTip.Tip="On the server, but not in your workspace yet. Get latest brings them in." />
-          <Button Grid.Column="2" Classes="tool" Padding="8,3" Command="{Binding ClearPathFilterCommand}" IsVisible="{Binding HasPathFilter}">
+          <Button Grid.Column="2" Classes="tool" Padding="8,3" Command="{Binding GoToChangeCommand}" ToolTip.Tip="Jump to changelist number (Ctrl+G)">
+            <TextBlock Classes="caption" Text="Go to…" />
+          </Button>
+          <Button Grid.Column="3" Classes="tool" Padding="8,3" Command="{Binding ClearPathFilterCommand}" IsVisible="{Binding HasPathFilter}">
             <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9" /><TextBlock Classes="caption" Text="Whole stream" /></StackPanel>
           </Button>
         </Grid>
-        <TextBox Text="{Binding Filter}" Watermark="Filter by words, a person or #1204">
-          <TextBox.InnerLeftContent>
-            <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
-          </TextBox.InnerLeftContent>
-        </TextBox>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox Text="{Binding Filter}" Watermark="Filter by words, a person or @1204">
+            <TextBox.InnerLeftContent>
+              <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}"
+                    MinWidth="120" ToolTip.Tip="Filter submitted changes by user" />
+        </Grid>
       </StackPanel>
       <v:BusyBar Grid.Row="1" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="8,0" />
-      <ListBox Grid.Row="2" Classes="rows" ItemsSource="{Binding Changes}" SelectedItem="{Binding Selected}">
+      <ListBox Grid.Row="2" Classes="rows" ItemsSource="{Binding Changes}" SelectedItem="{Binding Selected}"
+               SelectionMode="Multiple" SelectedItems="{Binding SelectedChanges}">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{Binding SyncButtonText}" Command="{Binding SyncToSelectedCommand}" />
+            <MenuItem Header="Sync whole workspace to this change" Command="{Binding SyncWorkspaceToSelectedCommand}" IsVisible="{Binding HasPathFilter}" />
+            <MenuItem Header="Diff two selected revisions" Command="{Binding DiffTwoRevisionsCommand}" IsVisible="{Binding IsFileHistory}" />
+            <Separator />
+            <MenuItem Header="Rollback this change…" Command="{Binding RollbackSelectedCommand}" />
+            <MenuItem Header="Edit description…" Command="{Binding EditSelectedDescriptionCommand}" />
+            <Separator />
+            <MenuItem Header="Copy change number" Command="{Binding CopyNumberCommand}" />
+            <MenuItem Header="Copy description" Command="{Binding CopyDescriptionCommand}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:ChangeItem">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8" Height="24" Background="Transparent" Classes.away="{Binding IsAway}" ToolTip.Tip="{Binding Tip}">
@@ -43,6 +64,11 @@
         </ListBox.ItemTemplate>
       </ListBox>
       <TextBlock Grid.Row="2" Classes="muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" TextAlignment="Center" Margin="16,24" VerticalAlignment="Top" />
+      <Border Grid.Row="3" Padding="8,4" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" IsVisible="{Binding HasMore}">
+        <Button Classes="subtle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Command="{Binding LoadMoreCommand}" IsEnabled="{Binding !IsLoadingMore}"
+                Content="Load older changes…" />
+      </Border>
     </Grid>
 
     <GridSplitter Name="Divider" Background="{DynamicResource LoafBorder}" />
@@ -62,11 +88,17 @@
               </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="subtle" Command="{Binding EditSelectedDescriptionCommand}" ToolTip.Tip="Edit submitted changelist description">
+                <TextBlock Classes="icon" Text="&#xE70F;" FontSize="12" />
+              </Button>
+              <Button Classes="subtle" Command="{Binding RollbackSelectedCommand}" ToolTip.Tip="Rollback this changelist into a pending change">
+                <TextBlock Classes="icon" Text="&#xE7A7;" FontSize="12" />
+              </Button>
               <Button Classes="subtle" Command="{Binding CopyNumberCommand}" ToolTip.Tip="Copy the change number">
                 <TextBlock Classes="icon" Text="&#xE8C8;" FontSize="12" />
               </Button>
               <Button Classes="subtle" Command="{Binding SyncToSelectedCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE896;" FontSize="12" /><TextBlock Text="Sync to this change" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="icon" Text="&#xE896;" FontSize="12" /><TextBlock Text="{Binding SyncButtonText}" /></StackPanel>
               </Button>
             </StackPanel>
           </Grid>
@@ -77,6 +109,21 @@
 
         <Border Grid.Row="1" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
           <ListBox Classes="rows" ItemsSource="{Binding DetailFiles}" SelectedItem="{Binding SelectedFile}" Tapped="OnFilesTapped" DoubleTapped="OnFilesDoubleTapped">
+            <ListBox.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Compare with previous revision" Command="{Binding CompareSelectedFileCommand}" />
+                <MenuItem Header="Compare with workspace file" Command="{Binding CompareSelectedFileWithWorkspaceCommand}" />
+                <Separator />
+                <MenuItem Header="Get this revision" Command="{Binding GetSelectedFileRevisionCommand}" />
+                <MenuItem Header="Get previous revision" Command="{Binding GetSelectedFilePreviousRevisionCommand}" />
+                <MenuItem Header="Rollback this file…" Command="{Binding RollbackSelectedFileCommand}" />
+                <Separator />
+                <MenuItem Header="History of this file" Command="{Binding ShowSelectedFileHistoryCommand}" />
+                <MenuItem Header="Annotate / Blame at this revision" Command="{Binding AnnotateSelectedFileCommand}" />
+                <MenuItem Header="Save revision as…" Command="{Binding SaveSelectedFileAsCommand}" />
+                <MenuItem Header="Copy depot path@change" Command="{Binding CopySelectedFileDepotPathCommand}" />
+              </ContextMenu>
+            </ListBox.ContextMenu>
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:ChangeFileItem">
                 <Grid ColumnDefinitions="68,*,Auto" Height="24">

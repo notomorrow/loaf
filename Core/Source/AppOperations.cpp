@@ -21,7 +21,14 @@ ClientResult<T> FromLocal(Result<T>&& result)
 		return RemoteError(std::move(result.error()));
 	}
 
-	return std::move(*result);
+	if constexpr (std::is_void_v<T>)
+	{
+		return {};
+	}
+	else
+	{
+		return std::move(*result);
+	}
 }
 
 /// The servers crumb login stored tokens for, never the tokens.
@@ -41,13 +48,30 @@ ClientResult<JSONValue> ListServers(OperationContext&)
 	return JSONValue(std::move(data));
 }
 
-/// Logs in to a server with a token and stores it, as crumb login does.
+/// Logs in to a server with a token or username/password and stores the token, as crumb login does.
 ClientResult<JSONValue> LoginServer(OperationContext& context)
 {
 	const String server = context.Arg("server").ToString();
 	const String token = context.Arg("token").ToString();
+	const String user = context.Arg("user").ToString();
+	const String password = context.Arg("password").ToString();
 	String user_name;
-	CR_TRY(Login(server.View(), token.View(), StringView(), user_name));
+
+	if (!user.IsEmpty() && token.IsEmpty())
+	{
+		CR_TRY_ASSIGN(Connection connection, Connection::Connect(server.View()));
+		CR_TRY_ASSIGN(const LoginResponse response, connection.LoginWithPassword(user.View(), password.View()));
+		CR_TRY_ASSIGN(const String creds_path, FromLocal(Credentials::GetDefaultPath()));
+		CR_TRY_ASSIGN(Credentials credentials, FromLocal(Credentials::Load(creds_path.View())));
+		credentials.SetToken(server.View(), response.Token.View());
+		CR_TRY(FromLocal(credentials.Save(creds_path.View())));
+		user_name = response.UserName;
+	}
+	else
+	{
+		CR_TRY(Login(server.View(), token.View(), StringView(), user_name));
+	}
+
 	context.Lines.PushBack(Cli::OutputLine{String("login"), server, Format("as {}", user_name)});
 
 	JSONObject data;

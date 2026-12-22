@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,16 +10,26 @@ namespace Loaf.ViewModels;
 /// <summary>One submitted change in the history list.</summary>
 public sealed partial class ChangeItem(ChangeDto change) : ObservableObject
 {
-	public ChangeDto Change { get; } = change;
+	public ChangeDto Change { get; private set; } = change;
 	public ulong Number { get; } = change.Change;
-	public string NumberText { get; } = $"#{change.Change}";
+	public string NumberText { get; } = $"@{change.Change}";
 	public string User { get; } = change.User;
 	public string Initials { get; } = Fmt.Initials(change.User);
 	public IBrush Avatar { get; } = Fmt.Avatar(change.User);
-	public string Summary { get; } = Fmt.FirstLine(change.Description) is { Length: > 0 } line ? line : "(no description)";
+
+	[ObservableProperty]
+	public partial string Summary { get; set; } = Fmt.FirstLine(change.Description) is { Length: > 0 } line ? line : "(no description)";
+
 	public string When { get; } = Fmt.Relative(change.Time);
 	public string WhenFull { get; } = Fmt.Full(change.Time);
-	public string Search { get; } = $"{change.Change} {change.User} {change.Workspace} {change.Description}".ToLowerInvariant();
+	public string Search { get; private set; } = $"{change.Change} {change.User} {change.Workspace} {change.Description}".ToLowerInvariant();
+
+	public void UpdateDescription(string description)
+	{
+		Change = Change with { Description = description };
+		Summary = Fmt.FirstLine(description) is { Length: > 0 } line ? line : "(no description)";
+		Search = $"{Change.Change} {Change.User} {Change.Workspace} {description}".ToLowerInvariant();
+	}
 
 	/// <summary>In one file's history, what the change made of it; otherwise null.</summary>
 	public FileRecordDto? File { get; } = change.File;
@@ -87,23 +98,44 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 
 	public WorkspaceViewModel Workspace { get; } = workspace;
 
+	/// <summary>Choice shown when the user filter includes every author.</summary>
+	public const string AllUsers = "All users";
+
 	[ObservableProperty]
 	public partial IReadOnlyList<ChangeItem> Changes { get; set; } = [];
+
+	[ObservableProperty]
+	public partial IReadOnlyList<string> Users { get; set; } = [AllUsers];
+
+	[ObservableProperty]
+	public partial string SelectedUser { get; set; } = AllUsers;
 
 	[ObservableProperty]
 	public partial string Filter { get; set; } = "";
 
 	/// <summary>The file or folder whose history is shown, or empty for the whole stream's.</summary>
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(HasPathFilter), nameof(Heading))]
+	[NotifyPropertyChangedFor(nameof(HasPathFilter), nameof(Heading), nameof(SyncButtonText), nameof(IsFileHistory))]
 	public partial string PathFilter { get; set; } = "";
 
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(Heading))]
+	[NotifyPropertyChangedFor(nameof(Heading), nameof(SyncButtonText), nameof(IsFileHistory))]
 	public partial bool IsFolder { get; set; } = true;
 
 	public bool HasPathFilter => PathFilter.Length > 0;
+	public bool IsFileHistory => HasPathFilter && !IsFolder;
 	public string Heading => HasPathFilter ? $"History of {Fmt.FileName(PathFilter)}{(IsFolder ? "/" : "")}" : "History";
+	public string SyncButtonText => !HasPathFilter ? "Sync to this change" : IsFolder ? "Sync folder to this" : "Sync file to this";
+
+	[ObservableProperty]
+	public partial bool HasMore { get; set; }
+
+	[ObservableProperty]
+	public partial bool IsLoadingMore { get; set; }
+
+	public ObservableCollection<object> SelectedChanges { get; } = [];
+
+	public bool CanDiffTwoRevisions => IsFileHistory && SelectedChanges.OfType<ChangeItem>().Count() == 2;
 
 	/// <summary>How many of the changes listed the workspace doesn't have yet, said beside the heading.</summary>
 	[ObservableProperty]
@@ -210,6 +242,37 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 		Selected = Changes.FirstOrDefault(change => change.Number == number) ?? Selected;
 	}
 
+	/// <summary>Jumps to any submitted changelist number, fetching it from the server if it isn't loaded yet.</summary>
+	public async Task JumpToChangeAsync(ulong number)
+	{
+		Workspace.Tab = "history";
+		var existing = mAll.FirstOrDefault(c => c.Number == number);
+		if (existing is not null)
+		{
+			Filter = "";
+			SelectedUser = AllUsers;
+			Selected = existing;
+			return;
+		}
+
+		var described = await Workspace.Look<DescribeDto>("history", "ws.describe", new { change = number });
+		if (described.Change is null)
+		{
+			throw new CoreException("ws.describe", $"Changelist @{number} was not found.", "NotFound", [], []);
+		}
+
+		PathFilter = "";
+		IsFolder = true;
+		Filter = "";
+		SelectedUser = AllUsers;
+		var item = new ChangeItem(described.Change);
+		mAll = [.. mAll.Append(item).OrderByDescending(c => c.Number)];
+		mDescribed[number] = [.. (described.Files ?? []).Select(f => new ChangeFileItem(f))];
+		IsLoaded = true;
+		Arrange();
+		Selected = Changes.FirstOrDefault(c => c.Number == number) ?? item;
+	}
+
 	private void Keep()
 	{
 		if (!IsLoaded)
@@ -257,6 +320,7 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 			}
 
 			var changes = first.Changes ?? [];
+			HasMore = first.More;
 			Take(changes, path);
 			IsLoaded = true;
 			IsLoading = false;
@@ -279,6 +343,7 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 					return;
 				}
 
+				HasMore = rest.More;
 				changes = [.. changes, .. rest.Changes ?? []];
 				Take(changes, path);
 				Arrange();
@@ -378,6 +443,14 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 		}
 	}
 
+	partial void OnSelectedUserChanged(string value)
+	{
+		if (!mbArranging)
+		{
+			Arrange();
+		}
+	}
+
 	partial void OnFilterChanged(string value)
 	{
 		if (!mbArranging)
@@ -386,16 +459,35 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 		}
 	}
 
-	/// <summary>Puts what the words typed leave of the list on screen, with the change that was selected still so.</summary>
+	/// <summary>Puts what the words typed and the chosen user leave of the list on screen, with the change that was selected still so.</summary>
 	private void Arrange()
 	{
-		var words = Filter.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => word.TrimStart('#')).ToArray();
-		List<ChangeItem> shown = words.Length == 0 ? mAll : [.. mAll.Where(change => words.All(change.Search.Contains))];
+		var users = new List<string> { AllUsers };
+		users.AddRange(mAll.Select(item => item.User)
+			.Where(user => !string.IsNullOrWhiteSpace(user))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.OrderBy(user => user, StringComparer.OrdinalIgnoreCase));
+
+		var words = Filter.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => word.TrimStart('#', '@')).ToArray();
+		var byUser = SelectedUser is { Length: > 0 } selectedUser && !string.Equals(selectedUser, AllUsers, StringComparison.OrdinalIgnoreCase)
+			? selectedUser
+			: null;
+
+		List<ChangeItem> shown = [.. mAll.Where(change =>
+			(byUser is null || string.Equals(change.User, byUser, StringComparison.OrdinalIgnoreCase))
+			&& (words.Length == 0 || words.All(change.Search.Contains)))];
 		var before = Selected;
 		var selected = shown.FirstOrDefault(change => change.Number == before?.Number) ?? shown.FirstOrDefault();
 
 		// A list given new items drops its selection, which isn't someone picking a change.
 		mbArranging = true;
+
+		if (!users.SequenceEqual(Users))
+		{
+			var keepUser = SelectedUser;
+			Users = users;
+			SelectedUser = users.FirstOrDefault(user => string.Equals(user, keepUser, StringComparison.OrdinalIgnoreCase)) ?? AllUsers;
+		}
 
 		if (!shown.SequenceEqual(Changes))
 		{
@@ -406,6 +498,8 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 		mbArranging = false;
 		CountAway();
 		Note = shown.Count > 0 || !IsLoaded ? ""
+			: byUser is not null && words.Length > 0 && mAll.Count > 0 ? $"No change by {byUser} matches “{Filter.Trim()}”."
+			: byUser is not null && mAll.Count > 0 ? $"No change by {byUser} here."
 			: words.Length > 0 && mAll.Count > 0 ? $"No change here matches “{Filter.Trim()}”."
 			: !HasPathFilter ? "Nothing has been submitted to this stream yet."
 			: IsFolder ? "Nothing in this folder has been submitted yet."
@@ -482,7 +576,7 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 				if (!cancel.IsCancellationRequested)
 				{
 					DetailFiles = [];
-					Workspace.Main.Toast("error", $"Couldn't describe #{item.Number}", exception.Message);
+					Workspace.Main.Toast("error", $"Couldn't describe @{item.Number}", exception.Message);
 				}
 
 				return;
@@ -527,7 +621,57 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 	private Task Refresh() => LoadAsync();
 
 	[RelayCommand]
+	private void GoToChange() => Workspace.Main.ShowDialog(new GoToChangeDialogViewModel(Workspace.Main, Workspace));
+
+	[RelayCommand]
+	private async Task LoadMore()
+	{
+		if (IsLoadingMore || !HasMore || mAll.Count == 0)
+		{
+			return;
+		}
+
+		var oldest = mAll[^1].Number;
+		if (oldest <= 1)
+		{
+			HasMore = false;
+			return;
+		}
+
+		IsLoadingMore = true;
+		try
+		{
+			var next = await Workspace.Look<LogDto>("history", "ws.log",
+				new { path = PathFilter, folder = IsFolder, max = 250, upTo = oldest - 1 });
+			HasMore = next.More;
+			var combined = mAll.Select(c => c.Change).Concat(next.Changes ?? []).ToList();
+			Take(combined, PathFilter);
+			Arrange();
+		}
+		catch (CoreException ex)
+		{
+			Workspace.Main.Toast("error", "Couldn't load older changes", ex.Message);
+		}
+		finally
+		{
+			IsLoadingMore = false;
+		}
+	}
+
+	[RelayCommand]
 	private async Task SyncToSelected()
+	{
+		if (Selected is not { } change)
+		{
+			return;
+		}
+
+		var scope = HasPathFilter ? new[] { IsFolder ? PathFilter + "/..." : PathFilter } : null;
+		await Workspace.RunSyncAsync(change.Number, force: false, scope);
+	}
+
+	[RelayCommand]
+	private async Task SyncWorkspaceToSelected()
 	{
 		if (Selected is { } change)
 		{
@@ -536,11 +680,124 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel workspace) : Vie
 	}
 
 	[RelayCommand]
+	private void RollbackSelected()
+	{
+		if (Selected is { } change)
+		{
+			var scope = HasPathFilter ? new[] { IsFolder ? PathFilter + "/..." : PathFilter } : null;
+			Workspace.Main.ShowDialog(new RollbackDialogViewModel(Workspace.Main, Workspace, change.Number, scope));
+		}
+	}
+
+	[RelayCommand]
+	private void EditSelectedDescription()
+	{
+		if (Selected is not { } item)
+		{
+			return;
+		}
+
+		Workspace.Main.ShowDialog(new PromptDialogViewModel(Workspace.Main,
+			$"Edit description of @{item.Number}", "Description", item.Change.Description, "Save",
+			async description =>
+			{
+				var updated = await Workspace.Call<ChangeDto>("ws.change.editSubmitted", new { change = item.Number, description });
+				item.UpdateDescription(updated.Description);
+				DetailDescription = updated.Description.Trim() is { Length: > 0 } text ? text : "(no description)";
+				Workspace.Main.Toast("success", $"Updated description of @{item.Number}");
+			}, multiline: true));
+	}
+
+	[RelayCommand]
+	private Task DiffTwoRevisions()
+	{
+		var pair = SelectedChanges.OfType<ChangeItem>().OrderBy(c => c.Number).ToList();
+		if (pair.Count != 2)
+		{
+			return Task.CompletedTask;
+		}
+
+		var olderPath = pair[0].File?.Path ?? PathFilter;
+		var newerPath = pair[1].File?.Path ?? PathFilter;
+		return Workspace.OpenDiffAsync(() => Workspace.Versions.CompareTwoRevisionsAsync(olderPath, pair[0].Number, newerPath, pair[1].Number));
+	}
+
+	[RelayCommand]
 	private async Task CopyNumber()
 	{
 		if (Selected is { } change && Workspace.Main.Host is { } host)
 		{
-			await host.CopyAsync(change.Number.ToString());
+			await host.CopyAsync($"@{change.Number}");
+		}
+	}
+
+	[RelayCommand]
+	private async Task CopyDescription()
+	{
+		if (Selected is { } change && Workspace.Main.Host is { } host)
+		{
+			await host.CopyAsync(change.Change.Description);
+		}
+	}
+
+	[RelayCommand]
+	private Task CompareSelectedFile() => SelectedFile is { } item
+		? Workspace.OpenDiffAsync(() => Workspace.Versions.CompareRevisionAsync(item.File))
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private Task CompareSelectedFileWithWorkspace() => SelectedFile is { } item
+		? Workspace.OpenDiffAsync(() => Workspace.Versions.CompareRevisionWithWorkspaceAsync(item.File))
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private Task GetSelectedFileRevision() => SelectedFile is { } item
+		? Workspace.RunSyncAsync(item.File.Change, force: false, [item.Path])
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private Task GetSelectedFilePreviousRevision() => SelectedFile is { File.Change: > 1 } item
+		? Workspace.RunSyncAsync(item.File.Change - 1, force: false, [item.File.MoveSource.Length > 0 ? item.File.MoveSource : item.Path])
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private void RollbackSelectedFile()
+	{
+		if (SelectedFile is { } item)
+		{
+			Workspace.Main.ShowDialog(new RollbackDialogViewModel(Workspace.Main, Workspace, item.File.Change, [item.Path]));
+		}
+	}
+
+	[RelayCommand]
+	private void ShowSelectedFileHistory()
+	{
+		if (SelectedFile is { } item)
+		{
+			ShowPath(item.Path, folder: false, open_newest: true);
+		}
+	}
+
+	[RelayCommand]
+	private void AnnotateSelectedFile()
+	{
+		if (SelectedFile is { } item)
+		{
+			Workspace.InspectAnnotate(item.Path, item.File.Change);
+		}
+	}
+
+	[RelayCommand]
+	private Task SaveSelectedFileAs() => SelectedFile is { } item
+		? Workspace.SaveRevisionAsAsync(item.Path, item.File.Change)
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private async Task CopySelectedFileDepotPath()
+	{
+		if (SelectedFile is { } item && Workspace.Main.Host is { } host)
+		{
+			await host.CopyAsync($"{Workspace.Stream}/{item.Path}@{item.File.Change}");
 		}
 	}
 }

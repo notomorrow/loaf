@@ -26,8 +26,9 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 
 	private sealed record DepotFile(DepotFileDto Dto, string Name, string Owner, bool LockedByOther, bool OpenedHere)
 	{
-		public bool IsBehind => Dto.Have > 0 && Dto.Have < Dto.Change;
-		public bool IsMissing => Dto.Have == 0;
+		public bool IsDeleted => Dto.Action is "delete" or "movedelete";
+		public bool IsBehind => !IsDeleted && Dto.Have > 0 && Dto.Have < Dto.Change;
+		public bool IsMissing => !IsDeleted && Dto.Have == 0;
 	}
 
 	private readonly HashSet<string> mExpanded = new(StringComparer.OrdinalIgnoreCase) { "" };
@@ -40,12 +41,39 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 	public partial IReadOnlyList<TreeRow> Rows { get; set; } = [];
 
 	public ObservableCollection<object> SelectedRows { get; } = [];
+	public ObservableCollection<string> Streams { get; } = [];
+
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsWorkspaceStream))]
+	public partial string SelectedStream { get; set; } = "";
+
+	public bool IsWorkspaceStream => string.IsNullOrEmpty(SelectedStream) ||
+		string.Equals(SelectedStream, Workspace.Stream, StringComparison.OrdinalIgnoreCase);
 
 	[ObservableProperty]
 	public partial string Filter { get; set; } = "";
 
 	[ObservableProperty]
 	public partial bool BehindOnly { get; set; }
+
+	[ObservableProperty]
+	public partial bool ShowDeleted { get; set; }
+
+	partial void OnShowDeletedChanged(bool value)
+	{
+		if (IsLoaded)
+		{
+			_ = LoadAsync(quiet: false);
+		}
+	}
+
+	partial void OnSelectedStreamChanged(string value)
+	{
+		if (IsLoaded && !string.IsNullOrWhiteSpace(value))
+		{
+			_ = LoadAsync(quiet: false);
+		}
+	}
 
 	[ObservableProperty]
 	public partial bool IsLoaded { get; set; }
@@ -71,22 +99,38 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		IsLoading = !quiet;
 		IsStale = false;
 
+		if (string.IsNullOrEmpty(SelectedStream))
+		{
+			SelectedStream = Workspace.Stream;
+		}
+
 		try
 		{
 			await Workspace.QuietOrLoudAsync(quiet, "Listing the depot", async () =>
 			{
-				var listing = Workspace.Look<DepotListingDto>("depot", "ws.depot");
+				var streamArg = IsWorkspaceStream ? "" : SelectedStream;
+				var listing = Workspace.Look<DepotListingDto>("depot", "ws.depot", new { includeDeleted = ShowDeleted, stream = streamArg });
 				var opened = Workspace.Look<OpenedListDto>("depot", "ws.opened", new { all = true });
 				await Task.WhenAll(listing, opened);
 
-				var (root, files) = await Task.Run(() => Build(listing.Result, opened.Result, Workspace.Name));
+				if (IsWorkspaceStream)
+				{
+					Workspace.Files.ApplyOpened(opened.Result);
+				}
+
+				_ = LoadStreamsListAsync();
+
+				var (root, files) = await Task.Run(() => Build(listing.Result, IsWorkspaceStream ? opened.Result : new OpenedListDto(), Workspace.Name));
 				mRoot = root;
 				mAll = files;
 				var behind = files.Count(file => file.IsBehind);
 				var missing = files.Count(file => file.IsMissing);
+				var deleted = files.Count(file => file.IsDeleted);
 				Summary = $"{files.Count:N0} files at @{listing.Result.Change}" +
-					(behind > 0 ? $" · {behind:N0} behind" : "") + (missing > 0 ? $" · {missing:N0} not here" : "");
-				IsHiddenByServer = files.Count == 0 && listing.Result.Had > 0;
+					(behind > 0 ? $" · {behind:N0} behind" : "") +
+					(missing > 0 ? $" · {missing:N0} not here" : "") +
+					(deleted > 0 ? $" · {deleted:N0} deleted" : "");
+				IsHiddenByServer = IsWorkspaceStream && files.Count == 0 && listing.Result.Had > 0;
 				IsLoaded = true;
 				Rebuild();
 
@@ -100,6 +144,32 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		finally
 		{
 			IsLoading = false;
+		}
+	}
+
+	private async Task LoadStreamsListAsync()
+	{
+		try
+		{
+			var list = await Workspace.Main.Core.Call<StreamListDto>(Sessions.Server(Workspace.Server), "server.streams", new { includeClosed = false });
+			var roots = (list.Streams ?? []).Select(s => s.Root).ToList();
+			if (!roots.Contains(Workspace.Stream, StringComparer.OrdinalIgnoreCase) && Workspace.Stream.Length > 0)
+			{
+				roots.Insert(0, Workspace.Stream);
+			}
+
+			if (!Streams.SequenceEqual(roots))
+			{
+				Streams.Clear();
+				foreach (var r in roots) Streams.Add(r);
+			}
+		}
+		catch (CoreException)
+		{
+			if (Streams.Count == 0 && Workspace.Stream.Length > 0)
+			{
+				Streams.Add(Workspace.Stream);
+			}
 		}
 	}
 
@@ -240,14 +310,49 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		Name = name,
 		Path = file.Dto.Path,
 		Depth = depth,
-		Kind = file.IsBehind ? "hijacked" : file.IsMissing ? "missing" : file.OpenedHere ? "edit" : "",
-		Label = file.IsBehind ? "BEHIND" : file.IsMissing ? "NOT HERE" : "",
-		Detail = file.IsBehind ? $"@{file.Dto.Have} → @{file.Dto.Change}" : $"@{file.Dto.Change} · {Fmt.Bytes(file.Dto.Size)}",
+		Kind = file.IsDeleted ? "delete" : file.IsBehind ? "hijacked" : file.IsMissing ? "missing" : file.OpenedHere ? "edit" : "",
+		Label = file.IsDeleted ? "DELETED" : file.IsBehind ? "BEHIND" : file.IsMissing ? "NOT HERE" : "",
+		Detail = file.IsDeleted ? $"deleted at @{file.Dto.Change}"
+			: file.IsBehind ? $"@{file.Dto.Have} → @{file.Dto.Change}"
+			: $"@{file.Dto.Change} · {Fmt.Bytes(file.Dto.Size)}",
 		IsLocked = file.LockedByOther,
 		Owner = file.Owner,
 		Size = file.Dto.Size,
 		Change = file.Dto.Change,
+		IsDeleted = file.IsDeleted,
 	};
+
+	public void SetExpanded(TreeRow row, bool expand)
+	{
+		if (!row.IsFolder) return;
+		if (expand ? mExpanded.Add(row.Path) : mExpanded.Remove(row.Path))
+		{
+			Rebuild();
+		}
+	}
+
+	public TreeRow? SelectParentOf(TreeRow row)
+	{
+		var slash = row.Path.LastIndexOf('/');
+		if (slash <= 0) return null;
+		var parentPath = row.Path[..slash];
+		var parent = Rows.FirstOrDefault(r => r.IsFolder && string.Equals(r.Path, parentPath, StringComparison.OrdinalIgnoreCase));
+		if (parent is not null)
+		{
+			IsSelecting = true;
+			try
+			{
+				SelectedRows.Clear();
+				SelectedRows.Add(parent);
+			}
+			finally
+			{
+				IsSelecting = false;
+			}
+			Revealed?.Invoke(parent);
+		}
+		return parent;
+	}
 
 	private string? mPendingReveal;
 
@@ -351,6 +456,26 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 	}
 
 	[RelayCommand]
+	private void GetRevision()
+	{
+		var paths = SelectedPaths();
+		Workspace.ShowSyncDialog(paths.Length > 0 ? paths : null);
+	}
+
+	[RelayCommand]
+	private void RemoveFromWorkspace()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length == 0) return;
+
+		Workspace.Main.ShowDialog(new ConfirmDialogViewModel(Workspace.Main,
+			"Remove from workspace?",
+			$"Remove {WorkspaceViewModel.NameFiles("selection", paths)} from disk (#none)?",
+			"Remove", danger: true,
+			() => Workspace.RunSyncAsync(null, force: false, paths, none: true)));
+	}
+
+	[RelayCommand]
 	private void Checkout()
 	{
 		var paths = SelectedPaths();
@@ -358,12 +483,95 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 		if (paths.Length > 0)
 		{
 			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out", paths), "Check out",
-				change => Workspace.RunFileOpAsync("ws.checkout", new { paths, change }, "check out"));
+				change => Workspace.CheckoutFilesAsync(paths, change));
 		}
 	}
 
 	[RelayCommand]
+	private void CheckoutAndLock()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Check out and lock", paths), "Check out",
+				change => Workspace.CheckoutFilesAsync(paths, change, alsoLock: true));
+		}
+	}
+
+	[RelayCommand]
+	private void CheckoutAndSync()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Get latest & check out", paths), "Sync & check out",
+				change => Workspace.CheckoutFilesAsync(paths, change, syncFirst: true));
+		}
+	}
+
+	[RelayCommand]
+	private void MarkForDelete()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length > 0)
+		{
+			Workspace.ChooseChange(WorkspaceViewModel.NameFiles("Delete", paths), "Delete",
+				change => Workspace.RunFileOpAsync("ws.delete", new { paths, change }, "delete"),
+				"Marked for delete and removed from disk until reverted or submitted.", danger: true);
+		}
+	}
+
+	[RelayCommand]
+	private void Revert()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length == 0) return;
+		Workspace.Main.ShowDialog(new RevertDialogViewModel(Workspace.Main,
+			WorkspaceViewModel.NameFiles("Revert", paths),
+			$"Revert {WorkspaceViewModel.NameFiles("selection", paths)}?",
+			hasAdds: false, hasEdits: true,
+			(keep, deleteAdded) => Workspace.RunFileOpAsync("ws.revert", new { paths, keep, deleteAdded }, "revert")));
+	}
+
+	[RelayCommand]
 	private Task Lock() => Workspace.RunFileOpAsync("ws.lock", new { paths = SelectedPaths() }, "lock");
+
+	[RelayCommand]
+	private Task Unlock() => Workspace.RunFileOpAsync("ws.unlock", new { paths = SelectedPaths() }, "unlock");
+
+	[RelayCommand]
+	private void ForceUnlock()
+	{
+		var paths = SelectedPaths();
+		if (paths.Length == 0) return;
+		Workspace.Main.ShowDialog(new ConfirmDialogViewModel(Workspace.Main,
+			"Break lock?",
+			$"Force-unlock {WorkspaceViewModel.NameFiles("selection", paths)} held by another workspace?",
+			"Break lock", danger: true,
+			() => Workspace.RunFileOpAsync("ws.unlock", new { paths, force = true }, "break lock")));
+	}
+
+	[RelayCommand]
+	private Task CompareWithWorkspace() => SelectedRows.OfType<TreeRow>().FirstOrDefault(r => !r.IsFolder) is { } row
+		? Workspace.OpenDiffAsync(() => Workspace.Versions.CompareLocalAsync(System.IO.Path.Combine(Workspace.Root, row.Path)))
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private void Annotate()
+	{
+		if (SelectedRows.OfType<TreeRow>().FirstOrDefault(r => !r.IsFolder) is { } row)
+		{
+			Workspace.InspectAnnotate(row.Path);
+		}
+	}
+
+	[RelayCommand]
+	private Task SaveRevisionAs() => SelectedRows.OfType<TreeRow>().FirstOrDefault(r => !r.IsFolder) is { } row
+		? Workspace.SaveRevisionAsAsync(row.Path, change: row.Change, streamOverride: IsWorkspaceStream ? null : SelectedStream)
+		: Task.CompletedTask;
+
+	[RelayCommand]
+	private Task ExcludeFromView() => Workspace.ExcludeFromViewAsync(SelectedPaths());
 
 	[RelayCommand]
 	private void ShowHistory()
@@ -379,8 +587,9 @@ public sealed partial class DepotViewModel(WorkspaceViewModel workspace) : ViewM
 	{
 		if (Workspace.Main.Host is { } host)
 		{
+			var stream = IsWorkspaceStream ? Workspace.Stream : SelectedStream;
 			await host.CopyAsync(string.Join(Environment.NewLine,
-				SelectedRows.OfType<TreeRow>().Select(row => $"{Workspace.Stream}/{row.Path}")));
+				SelectedRows.OfType<TreeRow>().Select(row => $"{stream}/{row.Path}")));
 		}
 	}
 }

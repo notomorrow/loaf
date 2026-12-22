@@ -9,7 +9,7 @@
     <LangVersion>preview</LangVersion>
     <AssemblyName>Loaf</AssemblyName>
     <!-- Releases pass the tag's version in with -p:Version. -->
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <!-- Where installed copies look for updates: a GitHub repository's releases, a URL or a folder. -->
     <LoafUpdateFeed Condition="'$(LoafUpdateFeed)' == ''">https://github.com/notomorrow/loaf</LoafUpdateFeed>
     <RootNamespace>Loaf</RootNamespace>

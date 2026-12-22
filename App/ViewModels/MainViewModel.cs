@@ -417,7 +417,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
 		try
 		{
-			mWatchers[node.Root] = new WorkspaceWatcher(node.Root, signal => Dispatcher.UIThread.Post(() => OnWorkspaceSignal(node, signal)));
+			mWatchers[node.Root] = new WorkspaceWatcher(Core, node.Root, signal => Dispatcher.UIThread.Post(() => OnWorkspaceSignal(node, signal)));
 		}
 		catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
 		{

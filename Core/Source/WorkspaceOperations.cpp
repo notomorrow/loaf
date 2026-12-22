@@ -19,6 +19,8 @@
 #include <Crumb/Client/RevertFiles.hpp>
 #include <Crumb/Client/SubmitChange.hpp>
 #include <Crumb/Client/SyncFiles.hpp>
+#include <Crumb/Client/Workspace/IgnoreRules.hpp>
+#include <Crumb/Client/Workspace/UnicodeNormalization.hpp>
 #include <Crumb/Client/Workspace/Workspace.hpp>
 #include <Crumb/Common/Depot/DepotPath.hpp>
 
@@ -275,6 +277,41 @@ ClientResult<JSONValue> GetWorkspaceStatus(OperationContext& context)
 	data.Set("hashed", JSONValue(scan->NumHashed));
 	data.Set("files", JSONValue(std::move(files)));
 	data.Set("changes", JSONValue(std::move(changes)));
+
+	return JSONValue(std::move(data));
+}
+
+/// Whether a change on disk to any of the paths, below the root, can change what status says: all but those that are
+/// ignored and neither are nor hold a file the workspace has or has opened. It lets a build write its files without a
+/// scan of the workspace each time.
+ClientResult<JSONValue> CheckTouched(OperationContext& context)
+{
+	Workspace& workspace = GetWorkspace(context);
+	const Array<String> paths = ReadStrings(context.Arg("paths"));
+	CR_TRY_ASSIGN(const IgnoreRules rules, FromLocal(IgnoreRules::Load(workspace.GetIgnorePath().View())));
+	bool touched = false;
+
+	for (const String& path : paths)
+	{
+		const String folded = FoldPathCase(NormalizeToNfc(path.View()).View());
+
+		if (rules.IsIgnoredFolded(folded.View()))
+		{
+			CR_TRY_ASSIGN(touched, FromLocal(workspace.GetHaveList().HasFiles(folded.View())));
+		}
+		else
+		{
+			touched = true;
+		}
+
+		if (touched)
+		{
+			break;
+		}
+	}
+
+	JSONObject data;
+	data.Set("touched", JSONValue(touched));
 
 	return JSONValue(std::move(data));
 }
@@ -804,6 +841,7 @@ ClientResult<JSONValue> ListWorkspaceOpened(OperationContext& context)
 constexpr OperationEntry kWorkspaceOperations[] = {
 	{"ws.info", ESessionKind::Workspace, &GetInfo, true},
 	{"ws.status", ESessionKind::Workspace, &GetWorkspaceStatus, true},
+	{"ws.touched", ESessionKind::Workspace, &CheckTouched, true},
 	{"ws.diff", ESessionKind::Workspace, &DiffWorkspaceFile, true},
 	{"ws.sync", ESessionKind::Workspace, &SyncWorkspace},
 	{"ws.submit", ESessionKind::Workspace, &SubmitWorkspace},

@@ -118,6 +118,9 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	private List<PendingChangeDto> mPending = [];
 	private CancellationTokenSource? mGenerateCts;
 
+	/// <summary>A change just made, to submit from once a status lists it.</summary>
+	private string? mNewTarget;
+
 	public ChangesViewModel(WorkspaceViewModel workspace)
 	{
 		Workspace = workspace;
@@ -324,6 +327,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 			}
 
 			SubmitTarget = Targets.FirstOrDefault(target => target.Change == keepTarget) ?? Targets.FirstOrDefault();
+			TakeNewTarget();
 		}
 		IsEmpty = mFiles.Count == 0;
 		UpdateSubmitCount();
@@ -352,6 +356,15 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		}
 
 		Workspace.RefreshInspector();
+	}
+
+	private void TakeNewTarget()
+	{
+		if (mNewTarget is not null && Targets.FirstOrDefault(target => target.Change == mNewTarget) is { } listed)
+		{
+			mNewTarget = null;
+			SubmitTarget = listed;
+		}
 	}
 
 	private void AddGroup(List<object> rows, GroupRow group, List<FileStatusDto> files, string subtitle)
@@ -510,8 +523,11 @@ public sealed partial class ChangesViewModel : ViewModelBase
 				}
 
 				Workspace.Main.Toast("success", $"Made {created.Change}", paths.Length > 0 ? $"Moved {paths.Length} file(s) into it" : "");
-				await Workspace.RefreshStatusAsync();
-				SubmitTarget = Targets.FirstOrDefault(target => target.Change == created.Change) ?? SubmitTarget;
+				mNewTarget = created.Change;
+				TakeNewTarget();
+
+				// The change is made, so the dialog closes without waiting for the workspace to be scanned.
+				_ = Workspace.RefreshStatusAsync();
 			}, multiline: true));
 	}
 
@@ -529,7 +545,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 			{
 				await Workspace.Call<PendingChangeDto>("ws.change.edit", new { change, description });
 				mDraftDescriptions.Remove(change);
-				await Workspace.RefreshStatusAsync();
+				_ = Workspace.RefreshStatusAsync();
 			}, multiline: true));
 	}
 

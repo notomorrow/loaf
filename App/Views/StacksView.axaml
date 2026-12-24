@@ -1,0 +1,221 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Loaf.ViewModels"
+             xmlns:v="using:Loaf.Views"
+             xmlns:s="using:Loaf.Services"
+             x:Class="Loaf.Views.StacksView"
+             x:DataType="vm:StacksViewModel">
+
+  <Grid Name="Layout">
+    <!-- Left: stacks belonging to this stream -->
+    <Grid RowDefinitions="Auto,Auto,*">
+      <StackPanel Margin="8,6,8,4" Spacing="4">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBlock Classes="h3" Text="Stacks" VerticalAlignment="Center" />
+          <Button Name="NewStackButton" Grid.Column="1" Classes="tool" Padding="8,2" Command="{Binding NewStackCommand}" ToolTip.Tip="Create a new pancake stack for this stream">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Classes="icon" Text="&#xE710;" FontSize="11" />
+              <TextBlock Text="New stack…" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <TextBox Text="{Binding Filter}" Watermark="Filter stacks">
+          <TextBox.InnerLeftContent>
+            <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+      </StackPanel>
+      <v:BusyBar Grid.Row="1" Height="2" MinWidth="0" IsVisible="{Binding IsLoading}" Margin="8,0" />
+      <ListBox Name="StackList" Grid.Row="2" Classes="rows" ItemsSource="{Binding Stacks}" SelectedItem="{Binding Selected}">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Install latest…" Command="{Binding InstallSelectedCommand}" IsEnabled="{Binding CanInstallSelected}" />
+            <MenuItem Header="Publish version…" Command="{Binding PublishCommand}" IsEnabled="{Binding HasDetail}" />
+            <Separator />
+            <MenuItem Header="Copy stack name" Command="{Binding CopySpecCommand}" IsEnabled="{Binding HasDetail}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:StackItem">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Height="28" Background="Transparent">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="k-accent" FontWeight="SemiBold" Text="{Binding Name}" VerticalAlignment="Center" />
+                <TextBlock Classes="caption faint" Text="{Binding TopText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <v:StatePill Grid.Column="1" s:Ui.Kind="{Binding InstallBadgeKind}" Text="{Binding InstallBadgeText}" IsVisible="{Binding HasInstalled}" />
+              <TextBlock Grid.Column="2" Classes="caption faint" Text="{Binding Created}" ToolTip.Tip="{Binding CreatedFull}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Grid.Row="2" IsVisible="{Binding HasNote}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,24" Spacing="10">
+        <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap" TextAlignment="Center" />
+        <Button Classes="subtle" HorizontalAlignment="Center" Content="New stack…" Command="{Binding NewStackCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <GridSplitter Name="Divider" Background="{DynamicResource LoafBorder}" />
+
+    <!-- Right: selected stack, device install status, versions, and build progress -->
+    <Panel Name="Detail">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding HasDetail}">
+        <!-- Stack header and actions -->
+        <StackPanel Margin="12,8,12,8" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="2">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="h1 k-accent" Text="{Binding Selected.Name, FallbackValue=''}" />
+                <TextBlock Classes="caption faint" Text="{Binding Selected.Stream, FallbackValue=''}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Classes="caption muted" Text="{Binding Selected.TopText, FallbackValue=''}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Device installation banner when installed on this machine -->
+          <Border Classes="pane" Padding="10,7" Background="{DynamicResource LoafHover}"
+                  IsVisible="{Binding Selected.HasInstalled, FallbackValue=False}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <v:StatePill s:Ui.Kind="{Binding Selected.InstallBadgeKind, FallbackValue='success'}"
+                               Text="{Binding Selected.InstallBadgeText, FallbackValue=''}" />
+                  <TextBlock Classes="caption" Text="{Binding Selected.InstalledFolder, FallbackValue=''}"
+                             TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Name="UpdateInstalledButton" Classes="accent" Padding="10,3"
+                        Content="{Binding Selected.UpdateButtonText, FallbackValue='Update'}"
+                        Command="{Binding UpdateInstalledCommand}"
+                        IsVisible="{Binding Selected.HasUpdate, FallbackValue=False}"
+                        IsEnabled="{Binding !IsInstalling}" />
+                <Button Name="LaunchInstalledButton" Classes="subtle" Padding="8,3"
+                        Command="{Binding LaunchInstalledCommand}"
+                        IsVisible="{Binding Selected.CanLaunch, FallbackValue=False}"
+                        ToolTip.Tip="Start the installed program">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <TextBlock Classes="icon" Text="&#xE768;" FontSize="11" />
+                    <TextBlock Text="Run" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="subtle" Padding="8,3" Command="{Binding RevealInstalledCommand}" ToolTip.Tip="Reveal installed folder">
+                  <TextBlock Classes="icon" Text="&#xE838;" FontSize="12" />
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Toolbar -->
+          <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button Name="InstallButton" Classes="accent" Command="{Binding InstallSelectedCommand}" IsEnabled="{Binding CanInstallSelected}"
+                    ToolTip.Tip="Build and install the selected version to a folder on this device">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="icon" Text="&#xE896;" FontSize="12" />
+                <TextBlock Text="{Binding InstallButtonText}" />
+              </StackPanel>
+            </Button>
+            <Button Name="PublishButton" Classes="subtle" Command="{Binding PublishCommand}" ToolTip.Tip="Tag a submitted change as a new release version">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="icon" Text="&#xE898;" FontSize="12" />
+                <TextBlock Text="Publish…" />
+              </StackPanel>
+            </Button>
+            <Button Name="WithdrawButton" Classes="subtle" Command="{Binding ToggleWithdrawCommand}" IsEnabled="{Binding HasSelectedPancake}"
+                    ToolTip.Tip="Withdraw or restore the selected release version">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" />
+                <TextBlock Text="{Binding SelectedPancake.WithdrawActionText, FallbackValue='Withdraw'}" />
+              </StackPanel>
+            </Button>
+            <ToggleButton Classes="tool" Padding="8,4" Content="Show withdrawn" IsChecked="{Binding ShowWithdrawn}" />
+            <Button Classes="subtle" Command="{Binding CopySpecCommand}" ToolTip.Tip="Copy stack@version">
+              <TextBlock Classes="icon" Text="&#xE8C8;" FontSize="12" />
+            </Button>
+          </WrapPanel>
+        </StackPanel>
+
+        <!-- Live build/install progress & output -->
+        <Border Grid.Row="1" Margin="12,0,12,8" Padding="10,8" Classes="pane" Background="{DynamicResource LoafCode}"
+                IsVisible="{Binding HasInstallPanel}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="{Binding InstallTitle}" />
+                <TextBlock Classes="caption muted" Text="{Binding InstallStatus}" IsVisible="{Binding IsInstalling}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="caption k-error" Text="{Binding InstallError}" IsVisible="{Binding HasInstallError}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="tool" Content="Cancel" Command="{Binding CancelInstallCommand}" IsVisible="{Binding IsInstalling}" VerticalAlignment="Top" />
+              <Button Grid.Column="1" Classes="tool" Content="Dismiss" Command="{Binding DismissInstallErrorCommand}" IsVisible="{Binding HasInstallError}" VerticalAlignment="Top" />
+            </Grid>
+            <v:BusyBar Height="2" MinWidth="0" IsVisible="{Binding IsInstalling}" />
+            <ListBox Classes="rows" MaxHeight="140" ItemsSource="{Binding InstallOutput}" s:Ui.FollowTail="True"
+                     IsVisible="{Binding InstallOutput.Count, Converter={x:Static s:IsSetConverter.Instance}}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Classes="mono caption muted" Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+
+        <!-- Versions list -->
+        <Border Grid.Row="2" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0">
+          <Panel>
+            <ListBox Name="PancakeList" Classes="rows" ItemsSource="{Binding Pancakes}" SelectedItem="{Binding SelectedPancake}"
+                     DoubleTapped="OnPancakesDoubleTapped">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Install this version…" Command="{Binding InstallVersionCommand}" IsEnabled="{Binding HasSelectedPancake}" />
+                  <MenuItem Header="Show change in History" Command="{Binding ShowChangeInHistoryCommand}" IsEnabled="{Binding HasSelectedPancake}" />
+                  <Separator />
+                  <MenuItem Header="{Binding SelectedPancake.WithdrawActionText, FallbackValue='Withdraw'}" Command="{Binding ToggleWithdrawCommand}" IsEnabled="{Binding HasSelectedPancake}" />
+                  <MenuItem Header="Copy stack@version" Command="{Binding CopySpecCommand}" IsEnabled="{Binding HasSelectedPancake}" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:PancakeItem">
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8" Height="26" Background="Transparent">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding Version}" MinWidth="56" VerticalAlignment="Center" />
+                    <v:StatePill Grid.Column="1" s:Ui.Kind="{Binding BadgeKind}" Text="{Binding BadgeText}" IsVisible="{Binding HasBadge}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="caption k-accent" Text="{Binding ChangeText}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Classes="caption faint" Text="{Binding User}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="5" Classes="caption faint" Text="{Binding When}" ToolTip.Tip="{Binding WhenFull}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="muted" Text="{Binding PancakesNote}" IsVisible="{Binding HasPancakesNote}"
+                       TextWrapping="Wrap" TextAlignment="Center" Margin="16,24" VerticalAlignment="Top" />
+          </Panel>
+        </Border>
+
+        <!-- Selected version release notes -->
+        <Border Grid.Row="3" BorderBrush="{DynamicResource LoafBorder}" BorderThickness="0,1,0,0" Padding="12,8"
+                IsVisible="{Binding HasSelectedPancake}">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock FontWeight="SemiBold" Text="{Binding SelectedPancake.Spec, FallbackValue=''}" />
+                <TextBlock Classes="caption faint" Text="{Binding SelectedPancake.Detail, FallbackValue=''}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="tool" Padding="8,2" Content="View in History"
+                      Command="{Binding ShowChangeInHistoryCommand}" />
+            </Grid>
+            <ScrollViewer MaxHeight="110">
+              <SelectableTextBlock Text="{Binding SelectedPancake.Notes, FallbackValue=''}" TextWrapping="Wrap" LineHeight="20" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <StackPanel IsVisible="{Binding !HasDetail}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+        <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LoafHover}" HorizontalAlignment="Center">
+          <TextBlock Classes="icon muted" Text="&#xE7B8;" FontSize="22" />
+        </Border>
+        <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Pick a stack to see its published versions and install one." />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

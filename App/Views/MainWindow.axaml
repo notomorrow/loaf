@@ -389,6 +389,47 @@
       </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="vm:CreateStackDialogViewModel">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="caption muted" Text="Stack name" />
+        <TextBox Text="{Binding Name}" Watermark="e.g. game or loaf" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:PublishPancakeDialogViewModel">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,150" ColumnSpacing="10">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="caption muted" Text="Version" />
+            <TextBox Text="{Binding Version}" Watermark="e.g. 1.0.0" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Classes="caption muted" Text="Change (blank = newest)" />
+            <TextBox Text="{Binding ChangeText}" Watermark="newest" />
+          </StackPanel>
+        </Grid>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption muted" Text="Release notes (first line is the title)" />
+          <TextBox Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="160"
+                   Watermark="What changed in this release…" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:InstallPancakeDialogViewModel">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="5">
+          <TextBlock Classes="caption muted" Text="Install folder on this device" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding Folder}" />
+            <Button Grid.Column="1" Classes="subtle" Content="Browse…" Command="{Binding BrowseCommand}" />
+          </Grid>
+        </StackPanel>
+        <CheckBox IsChecked="{Binding Rebuild}" Content="Rebuild from sources even if this version is already cached" />
+        <CheckBox IsChecked="{Binding StartAfter}" Content="Start the app automatically after installing" />
+      </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="vm:ConfirmDialogViewModel">
       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" LineHeight="20" />
     </DataTemplate>

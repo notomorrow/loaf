@@ -247,6 +247,48 @@ JSONValue ShelvedFileToJson(const ShelvedFileRecord& record)
 	return JSONValue(std::move(object));
 }
 
+JSONValue StackToJson(const StackRecord& record)
+{
+	JSONObject object;
+	object.Set("name", JSONValue(record.Name.View()));
+	object.Set("stream", JSONValue(record.Stream.View()));
+	object.Set("created", JSONValue(record.CreateTime));
+	object.Set("topVersion", JSONValue(record.TopVersion.View()));
+	object.Set("topChange", JSONValue(ToNumber(record.TopChange)));
+
+	return JSONValue(std::move(object));
+}
+
+JSONValue PancakeToJson(const PancakeRecord& record)
+{
+	JSONObject object;
+	object.Set("stack", JSONValue(record.Stack.View()));
+	object.Set("stream", JSONValue(record.Stream.View()));
+	object.Set("number", JSONValue(record.Number));
+	object.Set("version", JSONValue(record.Version.View()));
+	object.Set("change", JSONValue(ToNumber(record.Change)));
+	object.Set("user", JSONValue(record.UserName.View()));
+	object.Set("time", JSONValue(record.Time));
+	object.Set("withdrawn", JSONValue(record.bWithdrawn));
+	object.Set("notes", JSONValue(record.Notes.View()));
+
+	return JSONValue(std::move(object));
+}
+
+JSONValue InstalledPancakeToJson(const InstalledPancake& record)
+{
+	JSONObject object;
+	object.Set("server", JSONValue(record.Server.View()));
+	object.Set("stack", JSONValue(record.Stack.View()));
+	object.Set("version", JSONValue(record.Version.View()));
+	object.Set("number", JSONValue(record.Number));
+	object.Set("change", JSONValue(ToNumber(record.Change)));
+	object.Set("run", JSONValue(record.Run.View()));
+	object.Set("filesCount", JSONValue(record.Files.Size()));
+
+	return JSONValue(std::move(object));
+}
+
 JSONValue WorkspaceRecordToJson(const WorkspaceRecord& record)
 {
 	JSONObject object;

@@ -42,11 +42,15 @@ cr_set_warnings(loafcore)
 target_compile_options(loafcore PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)
 
 if(APPLE)
-	# Crumb's own operator new and delete are for its programs. In a library they are on one side only: libc++, which is
-	# outside it, makes some of the strings and paths that are freed in here, and .NET's libraries share its symbols. So
-	# loafcore goes without them, and exports only the C API, as the DLL does.
-	set_source_files_properties("${_loaf_crumb_root}/Source/Core/Memory/GlobalNew.cpp"
-		TARGET_DIRECTORY Core PROPERTIES HEADER_FILE_ONLY ON)
+	# An older Crumb has its own operator new and delete, for its programs. In a library they are on one side only: libc++,
+	# which is outside it, makes some of the strings and paths that are freed in here, and .NET's libraries share its
+	# symbols. So loafcore goes without them.
+	set(_loaf_global_new "${_loaf_crumb_root}/Source/Core/Memory/GlobalNew.cpp")
+	if(EXISTS "${_loaf_global_new}")
+		set_source_files_properties("${_loaf_global_new}" TARGET_DIRECTORY Core PROPERTIES HEADER_FILE_ONLY ON)
+	endif()
+
+	# Only the C API is exported, as from the DLL.
 	target_link_options(loafcore PRIVATE "LINKER:-exported_symbol,_Loaf*")
 endif()
 

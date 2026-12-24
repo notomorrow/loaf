@@ -310,3 +310,53 @@ public sealed record StreamMergeDto(
 	ulong SourceChange = 0,
 	bool Preview = false,
 	List<StreamMergeEntryDto>? Entries = null);
+
+/// <summary>A release stack belonging to a stream, with its top pancake when it has one.</summary>
+public sealed record StackDto(
+	string Name = "",
+	string Stream = "",
+	ulong Created = 0,
+	string TopVersion = "",
+	ulong TopChange = 0);
+
+public sealed record StacksDto(List<StackDto>? Stacks = null);
+
+public sealed record CreateStackDto(StackDto? Stack = null, bool Created = false);
+
+/// <summary>One release tagged on a stack.</summary>
+public sealed record PancakeDto(
+	string Stack = "",
+	string Stream = "",
+	uint Number = 0,
+	string Version = "",
+	ulong Change = 0,
+	string User = "",
+	ulong Time = 0,
+	bool Withdrawn = false,
+	string Notes = "");
+
+public sealed record PancakesDto(List<PancakeDto>? Pancakes = null);
+
+public sealed record PublishPancakeDto(PancakeDto? Pancake = null, bool Published = false, bool HasRecipe = true);
+
+public sealed record WithdrawPancakeDto(PancakeDto? Pancake = null);
+
+/// <summary>What a folder on this device holds from a pancake install.</summary>
+public sealed record InstalledPancakeDto(
+	string Server = "",
+	string Stack = "",
+	string Version = "",
+	uint Number = 0,
+	ulong Change = 0,
+	string Run = "",
+	int FilesCount = 0);
+
+public sealed record InspectPancakeDto(InstalledPancakeDto? Installed = null);
+
+public sealed record InstallPancakeDto(
+	InstalledPancakeDto? Installed = null,
+	string Folder = "",
+	ulong CarriedOver = 0,
+	string LeftBehind = "",
+	bool AlreadyBuilt = false,
+	string LogPath = "");

@@ -702,3 +702,155 @@ public sealed partial class AiSettingsDialogViewModel : DialogViewModel
 		return Task.FromResult(true);
 	}
 }
+
+/// <summary>Creates a pancake release stack for the workspace's stream.</summary>
+public sealed partial class CreateStackDialogViewModel(MainViewModel main, WorkspaceViewModel workspace, Action<string> afterCreate) : DialogViewModel(main)
+{
+	public override string Title => "New stack";
+	public override string Subtitle => $"Creates a named line of releases for {workspace.Stream}.";
+	public override string PrimaryText => "Create";
+
+	[ObservableProperty]
+	public partial string Name { get; set; } = "";
+
+	protected override async Task<bool> RunAsync()
+	{
+		var name = Name.Trim();
+
+		if (name.Length == 0)
+		{
+			Error = "Give the stack a name, such as game or loaf.";
+			return false;
+		}
+
+		var result = await workspace.Call<CreateStackDto>("ws.stack.create", new { name });
+		var createdName = result.Stack?.Name is { Length: > 0 } actual ? actual : name;
+		Main.Toast("success", result.Created ? $"Created stack {createdName}" : $"Stack {createdName} already exists", workspace.Stream);
+		afterCreate(createdName);
+		return true;
+	}
+}
+
+/// <summary>Tags a submitted change of the stream as a new pancake release version.</summary>
+public sealed partial class PublishPancakeDialogViewModel(MainViewModel main, WorkspaceViewModel workspace, string stack, Action<string> afterPublish) : DialogViewModel(main)
+{
+	public override string Title => $"Publish on {stack}";
+	public override string Subtitle => $"Tags a submitted change of {workspace.Stream} as a release version.";
+	public override string PrimaryText => "Publish";
+	public override double Width => 500;
+
+	[ObservableProperty]
+	public partial string Version { get; set; } = "";
+
+	[ObservableProperty]
+	public partial string ChangeText { get; set; } = "";
+
+	[ObservableProperty]
+	public partial string Notes { get; set; } = "";
+
+	protected override async Task<bool> RunAsync()
+	{
+		var version = Version.Trim();
+
+		if (version.Length == 0)
+		{
+			Error = "Enter a version name, such as 1.0.0.";
+			return false;
+		}
+
+		ulong change = 0;
+		var rawChange = ChangeText.Trim().TrimStart('@');
+
+		if (rawChange.Length > 0 && (!ulong.TryParse(rawChange, out change) || change == 0))
+		{
+			Error = "Change must be a positive number, or left blank for the server's newest change.";
+			return false;
+		}
+
+		var result = await workspace.Call<PublishPancakeDto>("ws.pancake.publish", new
+		{
+			stack,
+			version,
+			change,
+			notes = Notes.Trim(),
+		});
+
+		var publishedVersion = result.Pancake?.Version is { Length: > 0 } actual ? actual : version;
+		var publishedChange = result.Pancake?.Change ?? change;
+
+		if (!result.HasRecipe)
+		{
+			Main.Toast("warning", $"Published {stack}@{publishedVersion} (@{publishedChange})", $"{workspace.Stream}@{publishedChange} has no Pancake.cdf at its root, so it can't be built yet.");
+		}
+		else
+		{
+			Main.Toast("success", $"Published {stack}@{publishedVersion}", $"Tagged @{publishedChange}.");
+		}
+
+		afterPublish(publishedVersion);
+		return true;
+	}
+}
+
+/// <summary>Chooses where on this device to install a stack's pancake version.</summary>
+public sealed partial class InstallPancakeDialogViewModel : DialogViewModel
+{
+	private readonly StacksViewModel mStacks;
+	private readonly string mStack;
+	private readonly string mVersion;
+	private readonly ulong mChange;
+
+	public InstallPancakeDialogViewModel(MainViewModel main, StacksViewModel stacks, string stack, string version, ulong change) : base(main)
+	{
+		mStacks = stacks;
+		mStack = stack;
+		mVersion = version;
+		mChange = change;
+		Folder = stacks.SuggestInstallFolder(stack);
+	}
+
+	public override string Title => $"Install {mStack}@{mVersion}";
+	public override string Subtitle => mChange > 0
+		? $"Fetches sources at @{mChange}, runs Pancake.cdf on this device, and swaps the built output into the folder below."
+		: "Fetches the release sources, runs Pancake.cdf on this device, and swaps the built output into the folder below.";
+	public override string PrimaryText => "Install";
+	public override double Width => 520;
+
+	[ObservableProperty]
+	public partial string Folder { get; set; } = "";
+
+	[ObservableProperty]
+	public partial bool Rebuild { get; set; }
+
+	[ObservableProperty]
+	public partial bool StartAfter { get; set; }
+
+	[RelayCommand]
+	private async Task Browse()
+	{
+		if (Main.Host is { } host && await host.PickFolderAsync($"Install {mStack}@{mVersion} into…") is { } chosen)
+		{
+			Folder = chosen;
+		}
+	}
+
+	protected override Task<bool> RunAsync()
+	{
+		var folder = Folder.Trim();
+
+		if (folder.Length == 0)
+		{
+			Error = "Choose a folder on this device to install into.";
+			return Task.FromResult(false);
+		}
+
+		if (!Path.IsPathRooted(folder))
+		{
+			Error = "Enter an absolute folder path.";
+			return Task.FromResult(false);
+		}
+
+		_ = mStacks.InstallAsync(mStack, mVersion, folder, Rebuild, StartAfter);
+		return Task.FromResult(true);
+	}
+}

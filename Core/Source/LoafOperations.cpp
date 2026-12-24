@@ -70,6 +70,7 @@ const OperationEntry* FindOperation(StringView name)
 	FindIn(GetWorkspaceOperations(), name, entry);
 	FindIn(GetHistoryOperations(), name, entry);
 	FindIn(GetShelfOperations(), name, entry);
+	FindIn(GetPancakeOperations(), name, entry);
 
 	return entry;
 }

@@ -61,6 +61,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		Files = new FilesViewModel(this);
 		Team = new TeamViewModel(this);
 		Shelves = new ShelvesViewModel(this);
+		Stacks = new StacksViewModel(this);
 		Depot = new DepotViewModel(this);
 		Preview = new PreviewViewModel(this);
 		Annotate = new AnnotateViewModel(this);
@@ -81,6 +82,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	public FilesViewModel Files { get; }
 	public TeamViewModel Team { get; }
 	public ShelvesViewModel Shelves { get; }
+	public StacksViewModel Stacks { get; }
 	public DepotViewModel Depot { get; }
 
 	/// <summary>The right-hand panel's diff, for a file from Changes, History or Shelves.</summary>
@@ -170,15 +172,16 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 	[ObservableProperty]
 	public partial string SyncText { get; set; } = "";
 
-	/// <summary>The main pane's tab: changes, history, team or shelves.</summary>
+	/// <summary>The main pane's tab: changes, history, team, shelves or stacks.</summary>
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(IsChangesTab), nameof(IsHistoryTab), nameof(IsTeamTab), nameof(IsShelvesTab))]
+	[NotifyPropertyChangedFor(nameof(IsChangesTab), nameof(IsHistoryTab), nameof(IsTeamTab), nameof(IsShelvesTab), nameof(IsStacksTab))]
 	public partial string Tab { get; set; } = "changes";
 
 	public bool IsChangesTab { get => Tab == "changes"; set { if (value) Tab = "changes"; } }
 	public bool IsHistoryTab { get => Tab == "history"; set { if (value) Tab = "history"; } }
 	public bool IsTeamTab { get => Tab == "team"; set { if (value) Tab = "team"; } }
 	public bool IsShelvesTab { get => Tab == "shelves"; set { if (value) Tab = "shelves"; } }
+	public bool IsStacksTab { get => Tab == "stacks"; set { if (value) Tab = "stacks"; } }
 
 	/// <summary>The file pane's tab, as P4V splits them: workspace, the files on this machine, or depot, the stream as
 	/// the server has it.</summary>
@@ -220,6 +223,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		mRemoteTimer.Stop();
 		History.Close();
 		Shelves.Close();
+		Stacks.Close();
 		Preview.Clear();
 		Annotate.Clear();
 		Diff.Clear();
@@ -274,6 +278,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 				break;
 			case "shelves":
 				await Shelves.LoadAsync(quiet: Shelves.IsLoaded && !force);
+				break;
+			case "stacks":
+				await Stacks.LoadAsync(quiet: Stacks.IsLoaded && !force);
 				break;
 		}
 
@@ -527,7 +534,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 			if (file.Opened is { } opened)
 			{
 				text.Append(':').Append(opened.Action).Append(':').Append(opened.Change).Append(':').Append(opened.Locked)
-					.Append(':').Append(opened.Base).Append(':').Append(opened.Head).Append(':').Append(opened.MoveSource);
+					.Append(':').Append(opened.Base).Append(':').Append(opened.Head).Append(':').Append(opened.MoveSource)
+					.Append(':').Append(file.OnDisk);
 			}
 
 			text.Append('|');
@@ -587,6 +595,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 		{
 			// A shelf makes no change that the check below would see.
 			_ = Shelves.KeepUpAsync();
+		}
+
+		if (IsStacksTab)
+		{
+			// Publishing or withdrawing a pancake makes no submit change either.
+			_ = Stacks.KeepUpAsync();
 		}
 
 		try

@@ -19,9 +19,17 @@ public sealed partial class GroupRow(string key, string title, string icon, stri
 	[ObservableProperty]
 	public partial string Subtitle { get; set; } = "";
 
+	/// <summary>All of its files, which is what its actions take, whatever the filter shows of them.</summary>
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(HasFiles))]
+	[NotifyPropertyChangedFor(nameof(HasFiles), nameof(CountText))]
 	public partial int Count { get; set; }
+
+	/// <summary>How many of its files the filter lets through, or null when nothing is filtered.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(CountText))]
+	public partial int? Matching { get; set; }
+
+	public string CountText => Matching is { } matching ? $"{matching} of {Count}" : $"{Count}";
 
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(Chevron))]
@@ -83,6 +91,14 @@ public sealed partial class GroupRow(string key, string title, string icon, stri
 
 	public bool HasResolve => ResolveCount > 0;
 	public string ResolveText => ResolveCount == 1 ? "1 file needs resolve before submit" : $"{ResolveCount} files need resolve before submit";
+
+	/// <summary>Files opened for add that aren't on disk, which stop the change from being submitted.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasMissingAdds), nameof(MissingAddsText))]
+	public partial int MissingAdds { get; set; }
+
+	public bool HasMissingAdds => MissingAdds > 0;
+	public string MissingAddsText => MissingAdds == 1 ? "1 file opened for add is missing from disk" : $"{MissingAdds} files opened for add are missing from disk";
 
 	public bool CanSubmit => Change is not null && !IsSubmitting && !IsGenerating && Count > 0 && Description.Trim().Length > 0;
 	public bool CanGenerate => Change is not null && !IsSubmitting && Count > 0;
@@ -150,6 +166,9 @@ public sealed class FileRow
 	public static bool IsMovedOnDisk(FileStatusDto file) =>
 		file.Opened is null && (file.MoveSource.Length > 0 || file.MoveTarget.Length > 0);
 
+	/// <summary>A file opened for add that isn't on disk, so there is nothing to submit and nothing reverting it would lose.</summary>
+	public static bool IsAddMissing(FileStatusDto file) => file is { Opened.Action: "add", OnDisk: false };
+
 	public FileStatusDto Status { get; }
 	public string Path { get; }
 	public string FileName { get; }
@@ -164,6 +183,10 @@ public sealed class FileRow
 	public FileTypeDto Type { get; }
 	public bool IsOpened => Status.Opened is not null;
 	public bool IsMoved => IsMovedOnDisk(Status);
+	public bool IsMissingAdd => IsAddMissing(Status);
+
+	/// <summary>An opened file that isn't on disk and should be, as all but deleted and moved away ones should.</summary>
+	public bool IsOpenedMissing => Status is { OnDisk: false, Opened.Action: not ("delete" or "movedelete") };
 	public string State => Status.State;
 	public string TypeName => Type.Name;
 	public bool IsExclusive => Type.Exclusive;
@@ -197,6 +220,9 @@ public sealed record ChangeTarget(string Change, string Title, string Descriptio
 public sealed partial class ChangesViewModel : ViewModelBase
 {
 	private readonly HashSet<string> mCollapsed = [];
+
+	/// <summary>The groups collapsed since the filter last changed. A new filter opens every group, to show what it found.</summary>
+	private readonly HashSet<string> mCollapsedInFilter = [];
 	private readonly HashSet<string> mOpenComposers = [];
 	private readonly Dictionary<string, string> mDraftDescriptions = [];
 	private readonly Dictionary<string, CancellationTokenSource> mDescriptionSaveTimers = [];
@@ -253,6 +279,30 @@ public sealed partial class ChangesViewModel : ViewModelBase
 
 	[ObservableProperty]
 	public partial bool IsEmpty { get; set; } = true;
+
+	/// <summary>Words a file's path has to have, all of them, to be listed.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasFilter), nameof(IsFiltering))]
+	public partial string Filter { get; set; } = "";
+
+	/// <summary>Lists only the files opened for add that aren't on disk.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsFiltering))]
+	public partial bool MissingAddsOnly { get; set; }
+
+	/// <summary>Files opened for add that aren't on disk, in every pending change.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasMissingAdds), nameof(MissingAddsText))]
+	public partial int MissingAdds { get; set; }
+
+	/// <summary>There are files, but the filter lets none through.</summary>
+	[ObservableProperty]
+	public partial bool HasNoMatches { get; set; }
+
+	public bool HasFilter => Filter.Length > 0;
+	public bool IsFiltering => MissingAddsOnly || Filter.Trim().Length > 0;
+	public bool HasMissingAdds => MissingAdds > 0;
+	public string MissingAddsText => $"Missing adds · {MissingAdds:N0}";
 
 	[ObservableProperty]
 	public partial string SelectionSummary { get; set; } = "";
@@ -316,7 +366,31 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		}
 	}
 
-	public FileRow? FindFile(string path) => Rows.OfType<FileRow>().FirstOrDefault(row => row.Path == path);
+	/// <summary>A file of the list, also when the filter or a collapsed group hides it.</summary>
+	public FileRow? FindFile(string path) => Rows.OfType<FileRow>().FirstOrDefault(row => row.Path == path)
+		?? (mFiles.FirstOrDefault(file => file.Path == path) is { } hidden ? new FileRow(hidden) : null);
+
+	/// <summary>Every file of the list, those the filter or a collapsed group hides too.</summary>
+	public IEnumerable<FileRow> AllFiles => mFiles.Where(file => file.State != "missing" || !FileRow.IsMovedOnDisk(file)).Select(file => new FileRow(file));
+
+	/// <summary>Focuses a file, clearing the filter and opening its group when they hide it.</summary>
+	public void Reveal(string path)
+	{
+		FileRow? Listed() => Rows.OfType<FileRow>().FirstOrDefault(row => row.Path == path);
+
+		if (Listed() is null)
+		{
+			ClearFilter();
+		}
+
+		if (Listed() is null && mCollapsed.Count > 0)
+		{
+			mCollapsed.Clear();
+			Rebuild();
+		}
+
+		FocusedRow = Listed();
+	}
 
 	partial void OnSubmitTargetChanged(ChangeTarget? oldValue, ChangeTarget? newValue)
 	{
@@ -341,21 +415,50 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	private void UpdateSubmitCount()
 	{
 		var change = SubmitTarget?.Change ?? "default";
-		SubmitCount = Rows.OfType<FileRow>().Count(file => file.Change == change)
-			+ (mCollapsed.Contains("change:" + change) ? CountCollapsed(change) : 0);
+		SubmitCount = mFiles.Count(file => file.Opened?.Change == change);
 	}
 
 	private List<FileStatusDto> mFiles = [];
 
-	private int CountCollapsed(string change) => mFiles.Count(file => file.Opened?.Change == change);
-
-	/// <summary>Rebuilds the list from a status, keeping the selection, the focus and what is collapsed.</summary>
+	/// <summary>Rebuilds the list from a status, keeping the selection, the focus, the filter and what is collapsed.</summary>
 	public void Apply(StatusDto status)
 	{
 		mFiles = status.Files ?? [];
 		mPending = status.Changes ?? [];
+		MissingAdds = mFiles.Count(FileRow.IsAddMissing);
+
+		if (MissingAddsOnly && !HasMissingAdds)
+		{
+			// The last one was reverted or is back on disk, and its button goes with it. This rebuilds the list.
+			MissingAddsOnly = false;
+		}
+		else
+		{
+			Rebuild();
+		}
+
+		Workspace.RefreshInspector();
+	}
+
+	partial void OnFilterChanged(string value) => ApplyFilter();
+
+	partial void OnMissingAddsOnlyChanged(bool value) => ApplyFilter();
+
+	private void ApplyFilter()
+	{
+		mCollapsedInFilter.Clear();
 		Rebuild();
 	}
+
+	[RelayCommand]
+	private void ClearFilter()
+	{
+		Filter = "";
+		MissingAddsOnly = false;
+	}
+
+	/// <summary>The groups collapsed now: a filter has its own, so looking for a file leaves the list as it was.</summary>
+	private HashSet<string> Collapsed => IsFiltering ? mCollapsedInFilter : mCollapsed;
 
 	private void Rebuild()
 	{
@@ -401,6 +504,7 @@ public sealed partial class ChangesViewModel : ViewModelBase
 				SubmitProgress = mSubmittingChange == change ? SubmitProgress : 0,
 				SubmitStage = mSubmittingChange == change ? SubmitStage : "",
 				ResolveCount = files.Count(f => f.NeedsResolve || f.Opened?.NeedsResolve == true),
+				MissingAdds = files.Count(FileRow.IsAddMissing),
 				OnDescriptionEdited = OnGroupDescriptionEdited,
 			};
 			AddGroup(rows, group, files,
@@ -463,8 +567,6 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		{
 			mbRebuilding = false;
 		}
-
-		Workspace.RefreshInspector();
 	}
 
 	/// <summary>Marks the pending changes that have a shelf, once the shelves were read.</summary>
@@ -479,7 +581,11 @@ public sealed partial class ChangesViewModel : ViewModelBase
 	}
 
 	/// <summary>A change set aside on its shelf keeps the list up even when nothing is opened.</summary>
-	private void UpdateIsEmpty() => IsEmpty = mFiles.Count == 0 && !Rows.OfType<GroupRow>().Any(group => group.HasShelf);
+	private void UpdateIsEmpty()
+	{
+		IsEmpty = mFiles.Count == 0 && !mPending.Any(change => Workspace.Shelves.Of(change.Change) is not null);
+		HasNoMatches = !IsEmpty && IsFiltering && Rows.Count == 0;
+	}
 
 	private void TakeNewTarget()
 	{
@@ -497,23 +603,39 @@ public sealed partial class ChangesViewModel : ViewModelBase
 			return;
 		}
 
+		var shown = files;
+
+		if (IsFiltering)
+		{
+			var words = Filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+			shown = files.Where(file => (!MissingAddsOnly || FileRow.IsAddMissing(file))
+				&& words.All(word => file.Path.Contains(word, StringComparison.OrdinalIgnoreCase))).ToList();
+
+			if (shown.Count == 0)
+			{
+				return;
+			}
+
+			group.Matching = shown.Count;
+		}
+
 		group.Count = files.Count;
 		group.Subtitle = subtitle;
-		group.IsExpanded = !mCollapsed.Contains(group.Key);
+		group.IsExpanded = !Collapsed.Contains(group.Key);
 		rows.Add(group);
 
 		if (group.IsExpanded)
 		{
-			rows.AddRange(files.Select(file => new FileRow(file)));
+			rows.AddRange(shown.Select(file => new FileRow(file)));
 		}
 	}
 
 	[RelayCommand]
 	private void ToggleGroup(GroupRow group)
 	{
-		if (!mCollapsed.Remove(group.Key))
+		if (!Collapsed.Remove(group.Key))
 		{
-			mCollapsed.Add(group.Key);
+			Collapsed.Add(group.Key);
 		}
 
 		Rebuild();
@@ -679,12 +801,13 @@ public sealed partial class ChangesViewModel : ViewModelBase
 			return Task.CompletedTask;
 		}
 
-		if (!Workspace.Main.Settings.Current.ConfirmRevert)
+		// With nothing on disk to lose or to keep, there is nothing to ask.
+		if (!Workspace.Main.Settings.Current.ConfirmRevert || selected.All(file => file.IsMissingAdd))
 		{
 			return Workspace.RunFileOpAsync("ws.revert", new { paths }, "revert");
 		}
 
-		var hasAdds = selected.Any(file => file.Kind == "add");
+		var hasAdds = selected.Any(file => file.Kind == "add" && !file.IsMissingAdd);
 		var edits = selected.Count(file => file.Kind is "edit" or "move" or "delete");
 		var message = edits > 0
 			? $"Revert {paths.Length} file(s)? Local edits to {edits} of them will be replaced with their have revision. This can't be undone."
@@ -724,6 +847,23 @@ public sealed partial class ChangesViewModel : ViewModelBase
 		group.Change is { } change
 			? Workspace.RunFileOpAsync("ws.revert", new { change, unchanged = true }, "revert unchanged")
 			: Task.CompletedTask;
+
+	/// <summary>Closes the files opened for add that aren't on disk, in one pending change or, with no group, in all.</summary>
+	[RelayCommand]
+	private Task RevertMissingAdds(GroupRow? group)
+	{
+		var paths = mFiles.Where(file => FileRow.IsAddMissing(file) && (group is null || file.Opened!.Change == group.Change))
+			.Select(file => file.Path)
+			.ToArray();
+
+		if (paths.Length == 0)
+		{
+			Workspace.Main.Toast("info", "Nothing to revert", "Every file opened for add is on disk.");
+			return Task.CompletedTask;
+		}
+
+		return Workspace.RunFileOpAsync("ws.revert", new { paths }, "revert");
+	}
 
 	[RelayCommand]
 	private Task ResolveGroup(GroupRow group)

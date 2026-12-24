@@ -8,7 +8,7 @@
 
   <Grid>
 
-    <Grid RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,Auto,*">
 
       <!-- Toolbar -->
       <WrapPanel Margin="4,2,4,0">
@@ -77,8 +77,26 @@
         </Button>
       </WrapPanel>
 
+      <!-- Filter -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="8,4,8,4" IsVisible="{Binding !IsEmpty}">
+        <TextBox Name="FilterBox" Text="{Binding Filter}" Watermark="Filter files by path">
+          <TextBox.InnerLeftContent>
+            <TextBlock Classes="icon faint" Text="&#xE71C;" FontSize="11" Margin="10,0,0,0" />
+          </TextBox.InnerLeftContent>
+          <TextBox.InnerRightContent>
+            <Button Classes="ghost icon" Width="20" Height="20" Margin="0,0,4,0" Command="{Binding ClearFilterCommand}" IsVisible="{Binding HasFilter}" ToolTip.Tip="Clear the filter">
+              <TextBlock Classes="icon" Text="&#xE711;" FontSize="9" />
+            </Button>
+          </TextBox.InnerRightContent>
+        </TextBox>
+        <ToggleButton Name="MissingAddsToggle" Grid.Column="1" Classes="seg" IsChecked="{Binding MissingAddsOnly}" IsVisible="{Binding HasMissingAdds}"
+                      ToolTip.Tip="Show only files opened for add that are missing from disk">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="12" VerticalAlignment="Center" /><TextBlock Text="{Binding MissingAddsText}" /></StackPanel>
+        </ToggleButton>
+      </Grid>
+
       <!-- Files -->
-      <Panel Grid.Row="1">
+      <Panel Grid.Row="2">
         <ListBox Name="List" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Multiple" IsVisible="{Binding !IsEmpty}" Tapped="OnListTapped" DoubleTapped="OnListDoubleTapped"
                  PointerPressed="OnListPointerPressed" PointerMoved="OnListPointerMoved" DragDrop.AllowDrop="True"
                  SelectedItems="{Binding SelectedRows}" SelectedItem="{Binding FocusedRow}">
@@ -131,7 +149,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Classes="icon k-accent" Text="&#xE8B7;" FontSize="11" /><TextBlock Classes="caption" Text="{Binding ShelfText}" /></StackPanel>
                   </Button>
                   <Border Grid.Column="4" Classes="chip" VerticalAlignment="Center">
-                    <TextBlock Classes="caption muted" FontWeight="SemiBold" Text="{Binding Count}" />
+                    <TextBlock Classes="caption muted" FontWeight="SemiBold" Text="{Binding CountText}" />
                   </Border>
                   <Button Grid.Column="5" Classes="tool" Padding="8,2" VerticalAlignment="Center"
                           IsVisible="{Binding CanOpenComposer}" ToolTip.Tip="Write description and submit this change"
@@ -170,6 +188,18 @@
                     <TextBlock Grid.Column="1" Classes="caption k-resolve" Text="{Binding ResolveText}" VerticalAlignment="Center" FontWeight="Medium" />
                     <Button Grid.Column="2" Classes="subtle" Padding="8,2" Content="Merge / Resolve…"
                             Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).ResolveGroupCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </Border>
+
+                <!-- Files opened for add that are gone, which submitting this change would stop at -->
+                <Border Name="MissingAddsBanner" IsVisible="{Binding HasMissingAdds}" Margin="26,0,4,2" Padding="8,5"
+                        Background="{DynamicResource LoafHover}" BorderBrush="{DynamicResource LoafBorder}"
+                        BorderThickness="1" CornerRadius="{StaticResource LoafRadius}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Classes="icon k-warning" Text="&#xE7BA;" FontSize="12" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="caption k-warning" Text="{Binding MissingAddsText}" VerticalAlignment="Center" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="2" Classes="subtle" Padding="8,2" Content="Revert missing" ToolTip.Tip="Close them. There is nothing on disk to lose."
+                            Command="{Binding $parent[UserControl].((vm:ChangesViewModel)DataContext).RevertMissingAddsCommand}" CommandParameter="{Binding}" />
                   </Grid>
                 </Border>
 
@@ -250,6 +280,7 @@
                     <TextBlock Classes="caption faint" FontSize="10.5" Text="{Binding TypeBadge}" />
                   </Border>
                   <TextBlock Classes="caption faint" FontSize="10.5" Text="unchanged" IsVisible="{Binding IsUnchangedEdit}" ToolTip.Tip="File content matches its base revision" />
+                  <TextBlock Classes="caption k-warning" FontSize="10.5" Text="missing from disk" IsVisible="{Binding IsOpenedMissing}" ToolTip.Tip="Opened, but not on disk, so its change can't be submitted" />
                   <TextBlock Classes="icon k-resolve" Text="&#xE7BA;" FontSize="12" IsVisible="{Binding NeedsResolve}" ToolTip.Tip="Needs resolve before it can be submitted" />
                   <TextBlock Classes="icon k-warning" Text="&#xE896;" FontSize="12" IsVisible="{Binding IsOutOfDate}" ToolTip.Tip="Out of date: someone submitted a newer revision" />
                   <TextBlock Classes="icon k-lock" Text="&#xE72E;" FontSize="12" IsVisible="{Binding IsLocked}" ToolTip.Tip="You hold the lock" />
@@ -259,6 +290,11 @@
             </DataTemplate>
           </ListBox.DataTemplates>
         </ListBox>
+
+        <StackPanel IsVisible="{Binding HasNoMatches}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="24">
+          <TextBlock Classes="muted" HorizontalAlignment="Center" Text="No changed file matches the filter." />
+          <Button Classes="subtle" HorizontalAlignment="Center" Content="Clear the filter" Command="{Binding ClearFilterCommand}" />
+        </StackPanel>
 
         <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="24">
           <v:LoafLogo Width="64" Height="64" HorizontalAlignment="Center" Opacity="0.9" />

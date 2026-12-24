@@ -66,10 +66,12 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 			Command("Shelve the change", "Keep the selected pending change's files on the server", "\uE8B7", () => workspace.Changes.ShelveTarget(revert: false));
 			Command("Shelve and revert the change", "Set the selected pending change aside", "\uE8B7", () => workspace.Changes.ShelveTarget(revert: true));
 			Command("Revert unchanged files", "Close opened files equal to their base", "\uE7A7", () => workspace.Changes.RevertUnchangedCommand.Execute(null));
+			Command("Revert adds missing from disk", "Close files opened for add that aren't on disk", "\uE7A7", () => workspace.Changes.RevertMissingAddsCommand.Execute(null));
 			Command("Show changes", "", "\uE8F1", () => workspace.Tab = "changes", "Ctrl 1");
 			Command("Show history", "", "\uE81C", () => workspace.Tab = "history", "Ctrl 2");
 			Command("Show team", "Who has what open", "\uE716", () => workspace.Tab = "team", "Ctrl 3");
 			Command("Show shelves", "Changes kept on the server without submitting", "\uE8B7", () => workspace.Tab = "shelves", "Ctrl 6");
+			Command("Show stacks", "Pancake release stacks and versions for this stream", "\uE7B8", () => workspace.Tab = "stacks", "Ctrl 7");
 			Command("Show workspace files", "The files on this machine", "\uE80F", () => workspace.SelectTabCommand.Execute("workspace"), "Ctrl 4");
 			Command("Show the depot", "The stream as the server has it", "\uE968", () => workspace.SelectTabCommand.Execute("depot"), "Ctrl 5");
 			Command(workspace.IsFilePaneOpen ? "Hide the file trees" : "Show the file trees", "", "\uE8A0", () => workspace.ToggleFilePaneCommand.Execute(null), "Ctrl B");
@@ -114,7 +116,7 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 
 			var files = workspace.Files.IsLoaded
 				? workspace.Files.AllFiles
-				: workspace.Changes.Rows.OfType<FileRow>().ToList();
+				: workspace.Changes.AllFiles.ToList();
 
 			foreach (var file in files)
 			{
@@ -124,7 +126,7 @@ public sealed partial class PaletteViewModel(MainViewModel main) : ViewModelBase
 					if (row.IsOpened || row.State != "unchanged")
 					{
 						workspace.Tab = "changes";
-						workspace.Changes.FocusedRow = workspace.Changes.Rows.OfType<FileRow>().FirstOrDefault(candidate => candidate.Path == row.Path);
+						workspace.Changes.Reveal(row.Path);
 					}
 					else
 					{

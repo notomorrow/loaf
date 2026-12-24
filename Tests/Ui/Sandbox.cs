@@ -103,6 +103,10 @@ public sealed class Sandbox : IDisposable, ICollectionFixture<Sandbox>
 		Run("crumbd", sRoot, "ada", "user", "create", "bob", "-Root", server);
 		var bob_token = LastLine(Run("crumbd", sRoot, "ada", "user", "token", "bob", "-Root", server));
 		mServer = Start("crumbd", sRoot, "ada", ["serve", "-Root", server, "-Port", $"{server_port}"]);
+
+		// Its log is read and dropped. Left unread it fills the pipe, and the server waits on its next line for good.
+		mServer.BeginOutputReadLine();
+		mServer.BeginErrorReadLine();
 		WaitForServer(server_port);
 
 		mAdasServer = $"127.0.0.1:{far_port}";

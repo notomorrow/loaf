@@ -13,6 +13,7 @@
     <KeyBinding Gesture="Ctrl+D4" Command="{Binding SelectTabCommand}" CommandParameter="workspace" />
     <KeyBinding Gesture="Ctrl+D5" Command="{Binding SelectTabCommand}" CommandParameter="depot" />
     <KeyBinding Gesture="Ctrl+D6" Command="{Binding SelectTabCommand}" CommandParameter="shelves" />
+    <KeyBinding Gesture="Ctrl+D7" Command="{Binding SelectTabCommand}" CommandParameter="stacks" />
     <KeyBinding Gesture="Ctrl+B" Command="{Binding ToggleFilePaneCommand}" />
     <KeyBinding Gesture="Escape" Command="{Binding CloseInspectorCommand}" />
   </UserControl.KeyBindings>
@@ -90,6 +91,7 @@
             <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsHistoryTab}" Content="History" ToolTip.Tip="Ctrl+2" />
             <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsTeamTab}" Content="Team" ToolTip.Tip="Ctrl+3" />
             <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsShelvesTab}" Content="Shelves" ToolTip.Tip="Pending changes kept on the server (Ctrl+6)" />
+            <RadioButton Classes="tab" GroupName="{Binding Root}" IsChecked="{Binding IsStacksTab}" Content="Stacks" ToolTip.Tip="Pancake release stacks for this stream (Ctrl+7)" />
           </StackPanel>
         </Border>
 
@@ -98,6 +100,7 @@
           <v:HistoryView DataContext="{Binding History}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsHistoryTab}" />
           <v:TeamView DataContext="{Binding Team}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsTeamTab}" />
           <v:ShelvesView DataContext="{Binding Shelves}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsShelvesTab}" />
+          <v:StacksView DataContext="{Binding Stacks}" IsVisible="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).IsStacksTab}" />
         </Panel>
       </Grid>
 

@@ -72,6 +72,7 @@ Span<const OperationEntry> GetServerOperations();
 Span<const OperationEntry> GetWorkspaceOperations();
 Span<const OperationEntry> GetHistoryOperations();
 Span<const OperationEntry> GetShelfOperations();
+Span<const OperationEntry> GetPancakeOperations();
 
 /// Returns the operation named name, or nullptr.
 const OperationEntry* FindOperation(StringView name);

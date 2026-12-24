@@ -1,10 +1,14 @@
 #include "LoafSession.hpp"
 
-#include <Core/Containers/Name.hpp>
 #include <Core/Format.hpp>
 #include <Core/Threads/Scheduler.hpp>
 #include <Core/Threads/Thread.hpp>
 #include <Crumb/Client/Session.hpp>
+
+// An older Crumb names its threads with an interned Name.
+#if __has_include(<Core/Containers/Name.hpp>)
+#	include <Core/Containers/Name.hpp>
+#endif
 
 namespace CR::Loaf {
 
@@ -15,13 +19,19 @@ constexpr StringView kServerPrefix = "server:";
 constexpr StringView kWorkspacePrefix = "ws:";
 constexpr StringView kWorkspaceLanePrefix = "ws+";
 
+#if __has_include(<Core/Containers/Name.hpp>)
+using ThreadName = Name;
+#else
+using ThreadName = StringView;
+#endif
+
 } // namespace
 
 /// The thread under a session, which runs its scheduler's tasks oldest first until it is stopped.
 class Session::WorkerThread final : public Thread<Scheduler>
 {
 public:
-	explicit WorkerThread(StringView name) : Thread<Scheduler>(ThreadId(Name(name), ThreadCategory::None)) {}
+	explicit WorkerThread(StringView name) : Thread<Scheduler>(ThreadId(ThreadName(name), ThreadCategory::None)) {}
 
 protected:
 	void operator()() override

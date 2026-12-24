@@ -2,9 +2,16 @@
 
 #include "LoafRuntime.hpp"
 
-#include <Core/CVars/CVar.hpp>
-#include <Core/Logging/Logger.hpp>
 #include <Core/Threads/ThreadId.hpp>
+
+// An older Crumb has log channels and console variables to set up before anything uses them.
+#if __has_include(<Core/CVars/CVar.hpp>)
+#	include <Core/CVars/CVar.hpp>
+#	include <Core/Logging/Logger.hpp>
+#	define LOAF_CRUMB_HAS_CVARS 1
+#else
+#	define LOAF_CRUMB_HAS_CVARS 0
+#endif
 
 #include <atomic>
 #include <cstdlib>
@@ -30,8 +37,10 @@ LOAF_API int32_t LoafStart(LoafWakeFunction wake, void* user)
 	}
 
 	CR::SetCurrentThreadId(CR::gTIDMain);
+#if LOAF_CRUMB_HAS_CVARS
 	CR::LogChannelRegistrar::GetInstance().RegisterAll();
 	CR::CVarManager::GetInstance().FinishStartup();
+#endif
 	gpRuntime = CR::MakeUnique<CR::Loaf::Runtime>(wake, user);
 
 	return 0;

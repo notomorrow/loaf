@@ -2,7 +2,6 @@
 #include "LoafOperations.hpp"
 #include "LoafRuntime.hpp"
 
-#include <Core/Base64.hpp>
 #include <Core/Containers/HashMap.hpp>
 #include <Core/Containers/HashSet.hpp>
 #include <Core/Format.hpp>
@@ -34,6 +33,33 @@ constexpr size_t kMaxRenames = 32;
 
 /// How many bytes a content's download goes on for before it looks whether it is still wanted.
 constexpr uint64 kCancelCheckBytes = 1 * kMiB;
+
+/// Bytes as base64 text, padded, which is how an event's JSON carries a file's content.
+String ToBase64(ConstByteView bytes)
+{
+	constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+	String text;
+	text.Reserve((bytes.Size() + 2) / 3 * 4);
+
+	for (size_t start = 0; start < bytes.Size(); start += 3)
+	{
+		const size_t count = std::min<size_t>(3, bytes.Size() - start);
+		uint32 group = 0;
+
+		for (size_t offset = 0; offset < 3; ++offset)
+		{
+			group = (group << 8) | (offset < count ? static_cast<uint32>(bytes[start + offset]) : 0u);
+		}
+
+		text += kDigits[(group >> 18) & 0x3f];
+		text += kDigits[(group >> 12) & 0x3f];
+		text += count > 1 ? kDigits[(group >> 6) & 0x3f] : '=';
+		text += count > 2 ? kDigits[group & 0x3f] : '=';
+	}
+
+	return text;
+}
 
 /// Whether the workspace has the changes above its base change: the ones sync hasn't brought it to yet.
 /// - Base : the change sync last brought the whole view to; the workspace has every change up to it
@@ -540,7 +566,7 @@ ClientResult<JSONArray> ReadContents(OperationContext& context, Connection& conn
 
 		if (const auto found = small.Find(file.ContentId); found != small.end())
 		{
-			content.Set("bytes", JSONValue(EncodeBase64(found->Value.ToByteView())));
+			content.Set("bytes", JSONValue(ToBase64(found->Value.ToByteView())));
 			contents.PushBack(JSONValue(std::move(content)));
 
 			continue;
@@ -588,7 +614,7 @@ ClientResult<JSONArray> ReadContents(OperationContext& context, Connection& conn
 		}
 		else
 		{
-			content.Set("bytes", JSONValue(EncodeBase64(bytes.ToByteView())));
+			content.Set("bytes", JSONValue(ToBase64(bytes.ToByteView())));
 		}
 
 		contents.PushBack(JSONValue(std::move(content)));

@@ -53,6 +53,9 @@ public sealed class LoafSettings
 
 	/// <summary>Whether reverting files prompts for confirmation and options.</summary>
 	public bool ConfirmRevert { get; set; } = true;
+
+	/// <summary>Remembered pancake install folders on this machine, keyed by "server|stack".</summary>
+	public Dictionary<string, string> StackInstallFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Reads and writes Loaf.json beside Crumb's Credentials.txt, replacing it in one step.</summary>

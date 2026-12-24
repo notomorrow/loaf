@@ -16,8 +16,8 @@ concurrency:
 
 env:
   # The Crumb commit loafcore builds against. Move it forward when Loaf needs a newer Crumb.Client.
-  CRUMB_REPOSITORY: notomorrow/crumb
-  CRUMB_REF: f8be90ab105418fa71b8c0e26d597aaae40a077e
+  CRUMB_REPOSITORY: notomorrow/crumb-oss
+  CRUMB_REF: c0056cf15c6d4311d7f3e7461e0dd8e8246878ff
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
@@ -43,16 +43,6 @@ jobs:
         shell: pwsh
 
     steps:
-      - name: Check for access to Crumb
-        env:
-          CRUMB_DEPLOY_KEY: ${{ secrets.CRUMB_DEPLOY_KEY }}
-        run: |
-          if (-not $env:CRUMB_DEPLOY_KEY)
-          {
-            "::error::Crumb is private. Add a read-only deploy key to $env:CRUMB_REPOSITORY and its private key to this repository as the CRUMB_DEPLOY_KEY secret (see README.md)."
-            exit 1
-          }
-
       - name: Check out Loaf
         uses: actions/checkout@v7
         with:
@@ -64,7 +54,6 @@ jobs:
         with:
           repository: ${{ env.CRUMB_REPOSITORY }}
           ref: ${{ env.CRUMB_REF }}
-          ssh-key: ${{ secrets.CRUMB_DEPLOY_KEY }}
           path: crumb
 
       - name: Set up .NET
